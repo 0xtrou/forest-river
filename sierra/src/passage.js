@@ -28,6 +28,19 @@ export function passage(ctx){
  atlas.colorSpace=T.SRGBColorSpace
  atlas.anisotropy=4
  const pine=new T.MeshLambertMaterial({map:atlas,side:T.DoubleSide,alphaTest:.35,vertexColors:true})
+ const breeze={value:new T.Vector2()}
+ const sway=shader=>{
+  shader.uniforms.breeze=breeze
+  shader.vertexShader='attribute float flutter; uniform vec2 breeze;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+   #include <begin_vertex>
+   float phase=dot(instanceMatrix[3].xz,vec2(.28,.17))-breeze.x;
+   float gust=.64*sin(phase)+.27*sin(2.37*phase+3.*position.y);
+   transformed.xz+=min(flutter,.085)*breeze.y*gust*vec2(.59,.23);
+  `)
+ }
+ pine.onBeforeCompile=sway
+ const canopyDepth=new T.MeshDepthMaterial({map:atlas,alphaTest:pine.alphaTest,side:T.DoubleSide,depthPacking:T.RGBADepthPacking})
+ canopyDepth.onBeforeCompile=sway
  const models=[0,1,2,3,4].map(riverTree)
  const terrain=new T.MeshStandardMaterial({map:ctx.landscape.maps.moraine.value,vertexColors:true,side:T.DoubleSide})
  const {granite,stone:gravel,graniteN}=ctx.landscape.maps
@@ -69,6 +82,7 @@ export function passage(ctx){
   geo.setAttribute('color',colors)
   const trees=models.map((geo,i)=>new T.InstancedMesh(geo,pine,[155,64,115,9,142][i])),rocks=new T.InstancedMesh(rock,144)
   for(const mesh of [...trees,rocks])mesh.instanceColor=new T.InstancedBufferAttribute(new Float32Array(mesh.count*3),3)
+  for(const mesh of trees)mesh.customDepthMaterial=canopyDepth
   root.add(new T.Mesh(geo,terrain),...trees,rocks)
   return {root,geo,position,uv,colors,trees,rocks}
  }
@@ -104,22 +118,33 @@ export function passage(ctx){
   geo.computeVertexNormals();geo.computeBoundingSphere()
   for(const batch of [...trees,rocks]){
    const isTree=batch!==rocks
-   for(let i=0;i<batch.count;i++){
+   let visible=0
+   // A recycled tile can have many more trees than the previous district.
+   for(let i=0;i<batch.instanceMatrix.count;i++){
     const shrub=batch===trees[2],willow=batch===trees[3],grass=batch===trees[4]
-    const d=start+random()*80,r=grass?.08+random()**2*2:willow?1.5+random()*3:batch===trees[0]?6+random()*41:shrub?.22+random()**2*6:isTree?1.1+random()**1.3*47:random()**2*9-.75
+    const d=start+random()*80,r=grass?.08+random()**2*2:willow?3.8+random()*4:batch===trees[0]?6+random()*41:shrub?.85+random()**2*6:isTree?1.1+random()**1.3*47:random()**2*9-.75
     const station=((d%960)+960)%960
     const shrine=Math.abs(station-(side===1?423:204))<9
     const glade=side<0&&[68,139,351].some(site=>Math.abs(station-site)<5)
     const cleared=quay(d)&&r<51||shrine&&r<11||glade&&r<4
-    const h=cleared?.001:grass?.29+random()*.78:willow?5+random()*4:shrub?.45+random()*1.55:isTree?(3+random()*12)*(.78+.27*noise(d*.06,r*.1)+.32*Math.min(1,r/14)):.13+random()**3*(.9+2.2*noise(d*.07,side)**2)
+    const grove=noise(d*.052+side*37,r*.091+side*12)
+    const h=grass?.29+random()*.78:willow?5+random()*4:shrub?.32+random()*1.29:isTree?(3+random()*12)*(.78+.27*noise(d*.06,r*.1)+.32*Math.min(1,r/14)):.13+random()**3*(.9+2.2*noise(d*.07,side)**2)
     dummy.position.set(shore(d,side)+side*r,base+height(d,r)+(isTree?-.065*h:-.13*h),d-start)
     dummy.rotation.set(isTree?0:random(),willow?(side<0?Math.PI:0)+random()-.5:isTree?random()*6.28:random(),isTree?0:random())
     const width=h*(.86+.38*random())
     dummy.scale.set(isTree?width:h,h,isTree?width:h*.77)
-    dummy.updateMatrix();batch.setMatrixAt(i,dummy.matrix)
-    const shade=.82+random()*.48
-    batch.instanceColor.setXYZ(i,shade*(isTree?.84:1),shade,shade*(isTree?.81:1))
+    const shade=.86+random()*.32
+    // Keep the random sequence stable across clearings. Moist hollows favour
+    // shrubs and willows, with broken patches of conifers higher up.
+    if(cleared)continue
+    const threshold=grass?-.34:shrub?-.12:willow?.12:r<7?.18:-.22
+    if(isTree&&grove<threshold)continue
+    dummy.updateMatrix()
+    batch.setMatrixAt(visible,dummy.matrix)
+    const warmth=isTree?.14*noise(d*.08,r*.23):0
+    batch.instanceColor.setXYZ(visible++,shade*(isTree?.94+warmth:1),shade,shade*(isTree?.82-warmth:1))
    }
+   batch.count=visible
    batch.instanceMatrix.needsUpdate=batch.instanceColor.needsUpdate=true
    batch.computeBoundingSphere()
   }
@@ -153,6 +178,7 @@ export function passage(ctx){
  })
  ctx.scene.add(group)
  return {group,update(d,time=0){
+  breeze.value.set(time*1.48,ctx.reducedMotion?0:ctx.params?.wind??.5)
   birds(d,time)
   fish(d,time)
   encounters(d,time)
