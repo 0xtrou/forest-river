@@ -1,0 +1,22 @@
+{
+  "name": "forest-river",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "build": "vite build --base=/forest-river/",
+    "dev": "vite"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@goozz-ui/icons": "^0.2.1",
+    "@goozz-ui/ui": "^0.30.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.187.0",
+    "vite": "^8.4.4"
+  },
+  "private": true
+}

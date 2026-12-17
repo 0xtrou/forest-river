@@ -1,0 +1,182 @@
+import {layoutDistrict} from './harbor.js'
+import {landmarks} from './landmarks.js'
+import {mallards,troutRuns} from './wildlife.js'
+import {riverTree} from './forest.js'
+import * as T from 'three'
+import {level,noise,rand} from './world.js'
+
+export const anchor=216
+export const middle=d=>14*Math.sin(d*.033)+3*Math.sin(d*.061)
+export const span=d=>17+3*Math.sin(d*.051)
+function quayDistance(d,side){
+ const n=Math.round((d-136)/480)
+ return side===(n%2?-1:1)?Math.abs(d-136-480*n):Infinity
+}
+export function shore(d,side){
+ const blend=T.MathUtils.smoothstep(quayDistance(d,side),76,106)
+ return T.MathUtils.lerp(side*31,middle(d)+side*span(d),blend)
+}
+export function courseHeading(x,d,speed){
+ const look=8+speed
+ return Math.atan2(middle(d+look)-x,look)
+}
+
+// Stream banks past the launch within Sierra's high-resolution water window.
+export function passage(ctx){
+ const group=new T.Group(),base=level(anchor)
+ const atlas=new T.TextureLoader(ctx.assets).load(new URL('./forest.webp',import.meta.url).href)
+ atlas.colorSpace=T.SRGBColorSpace
+ atlas.anisotropy=4
+ const pine=new T.MeshLambertMaterial({map:atlas,side:T.DoubleSide,alphaTest:.35,vertexColors:true})
+ const models=[0,1,2,3,4].map(riverTree)
+ const terrain=new T.MeshStandardMaterial({map:ctx.landscape.maps.moraine.value,vertexColors:true,side:T.DoubleSide})
+ const {granite,stone:gravel,graniteN}=ctx.landscape.maps
+ terrain.onBeforeCompile=shader=>{
+  shader.uniforms.cliff=granite
+  shader.uniforms.gravel=gravel
+  shader.vertexShader='varying vec2 bank;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+   #include <begin_vertex>
+   bank=vec2(position.y-(${base}),abs(normal.y));
+  `)
+  shader.fragmentShader='uniform sampler2D cliff,gravel; varying vec2 bank;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+   vec3 grass=texture2D(map,vMapUv).rgb;
+   vec3 rock=texture2D(cliff,vMapUv*.67).rgb;
+   vec3 shingle=texture2D(gravel,vMapUv*2.4).rgb;
+   float height=bank.x+.32*(rock.g-.4);
+   float slope=1.-smoothstep(.48,.84,bank.y+.17*(grass.g-.4));
+   vec3 ground=mix(grass,rock,slope);
+   ground=mix(shingle,ground,smoothstep(.14,.85,height));
+   diffuseColor.rgb*=ground*mix(.52,1.25,smoothstep(.02,.34,height));
+  `)
+ }
+ const stone=new T.MeshStandardMaterial({map:granite.value,normalMap:graniteN?.value??null})
+ const dummy=new T.Object3D(),color=new T.Color()
+ const rock=new T.IcosahedronGeometry(1,1)
+ const vertices=rock.attributes.position
+ for(let i=0;i<vertices.count;i++){
+  const x=vertices.getX(i),y=vertices.getY(i),z=vertices.getZ(i)
+  const radius=.95+.23*noise(x*2+y,z*2)
+  vertices.setXYZ(i,x*radius,y*radius*.72,z*radius)
+ }
+ rock.computeVertexNormals()
+ const offsets=[-Infinity,-8,-3,-1,0,.4,1,2,4,6,9,12,15,18,22,27,34,42,52,64,80]
+ function tile(){
+  const root=new T.Group()
+  group.add(root)
+  const geo=new T.PlaneGeometry(1,1,offsets.length-1,80)
+  const {position,uv}=geo.attributes
+  const colors=new T.BufferAttribute(new Float32Array(position.count*3),3)
+  geo.setAttribute('color',colors)
+  const trees=models.map((geo,i)=>new T.InstancedMesh(geo,pine,[155,64,115,9,142][i])),rocks=new T.InstancedMesh(rock,144)
+  for(const mesh of [...trees,rocks])mesh.instanceColor=new T.InstancedBufferAttribute(new Float32Array(mesh.count*3),3)
+  root.add(new T.Mesh(geo,terrain),...trees,rocks)
+  return {root,geo,position,uv,colors,trees,rocks}
+ }
+ const tiles=Array.from({length:12},tile)
+ function fill(chunk,start,side){
+  const {geo,position,uv,colors,trees,rocks}=chunk
+  const random=rand(start*31+side*801)
+  const quay=d=>quayDistance(d,side)<79
+  function height(d,r){
+   if(r<0)return Math.max(-7,.67*r)
+   const crag=1-Math.abs(noise(d*.064+side,r*.09))
+   const outcrop=T.MathUtils.smoothstep(r,3,24)*(5*crag**3+1.6*noise(d*.25,r*.29))
+   const rise=outcrop+r*(.21+.09*Math.sin(d*.14)+.12*noise(d*.12,r*.2))+
+    Math.max(0,r-9)*(.42+.31*Math.sin(.031*d+side)+.16*noise(d*.048,r*.05))
+   const slope=Math.max(T.MathUtils.smoothstep(quayDistance(d,side),76,103),T.MathUtils.smoothstep(r,48,80))
+   return T.MathUtils.lerp(.014*r,rise,slope)
+  }
+  let k=0
+  for(let i=0;i<=80;i++){
+   const d=start+i
+   const edge=shore(d,side)
+   const channel=(edge+shore(d,-side))*.5
+   for(const offset of offsets){
+    const r=Math.max(offset,side*(channel-edge))
+    const y=height(d,r)
+    position.setXYZ(k,edge+side*r,base+y,i)
+    uv.setXY(k,d*.11,(edge+side*(r+y))*.13)
+    color.setHex(r<0?0x887e64:r<2?0xd4bda2:r<15?0x95a678:0xb8b7ab)
+    colors.setXYZ(k++,color.r,color.g,color.b)
+   }
+  }
+  position.needsUpdate=uv.needsUpdate=colors.needsUpdate=true
+  geo.computeVertexNormals();geo.computeBoundingSphere()
+  for(const batch of [...trees,rocks]){
+   const isTree=batch!==rocks
+   for(let i=0;i<batch.count;i++){
+    const shrub=batch===trees[2],willow=batch===trees[3],grass=batch===trees[4]
+    const d=start+random()*80,r=grass?.08+random()**2*2:willow?1.5+random()*3:batch===trees[0]?6+random()*41:shrub?.22+random()**2*6:isTree?1.1+random()**1.3*47:random()**2*9-.75
+    const station=((d%960)+960)%960
+    const shrine=Math.abs(station-(side===1?423:204))<9
+    const glade=side<0&&[68,139,351].some(site=>Math.abs(station-site)<5)
+    const cleared=quay(d)&&r<51||shrine&&r<11||glade&&r<4
+    const h=cleared?.001:grass?.29+random()*.78:willow?5+random()*4:shrub?.45+random()*1.55:isTree?(3+random()*12)*(.78+.27*noise(d*.06,r*.1)+.32*Math.min(1,r/14)):.13+random()**3*(.9+2.2*noise(d*.07,side)**2)
+    dummy.position.set(shore(d,side)+side*r,base+height(d,r)+(isTree?-.065*h:-.13*h),d-start)
+    dummy.rotation.set(isTree?0:random(),willow?(side<0?Math.PI:0)+random()-.5:isTree?random()*6.28:random(),isTree?0:random())
+    const width=h*(.86+.38*random())
+    dummy.scale.set(isTree?width:h,h,isTree?width:h*.77)
+    dummy.updateMatrix();batch.setMatrixAt(i,dummy.matrix)
+    const shade=.82+random()*.48
+    batch.instanceColor.setXYZ(i,shade*(isTree?.84:1),shade,shade*(isTree?.81:1))
+   }
+   batch.instanceMatrix.needsUpdate=batch.instanceColor.needsUpdate=true
+   batch.computeBoundingSphere()
+  }
+ }
+ const port=ctx.landscape.group.getObjectByName('harbor')
+ const cities=[port.clone(),port.clone()]
+ for(const city of cities){
+  const copies=new Map()
+  function localMaterial(material){
+   if(!copies.has(material)){
+    const copy=material.clone()
+    copy.alphaHash=!copy.transparent
+    copy.userData.baseOpacity=material.opacity
+    copies.set(material,copy)
+   }
+   return copies.get(material)
+  }
+  for(const mesh of city.children){
+   mesh.material=Array.isArray(mesh.material)?mesh.material.map(localMaterial):localMaterial(mesh.material)
+  }
+  city.userData.fadeMaterials=[...copies.values()]
+ }
+ const peaks=ctx.landscape.group.getObjectByName('peaks').clone()
+ peaks.position.z=115
+ group.add(...cities,peaks)
+ const birds=mallards(group,ctx,anchor,shore)
+ const fish=troutRuns(group,ctx,anchor,shore)
+ const encounters=landmarks(group,ctx,anchor,shore)
+ group.traverse(mesh=>{
+  if(mesh.isMesh)mesh.castShadow=mesh.receiveShadow=true
+ })
+ ctx.scene.add(group)
+ return {group,update(d,time=0){
+  birds(d,time)
+  fish(d,time)
+  encounters(d,time)
+  const index=Math.floor(d/80)
+  for(let i=index-2;i<=index+3;i++)for(const side of [-1,1]){
+   const chunk=tiles[((i+6)%6)*2+(side>0?1:0)]
+   if(chunk.start!==i*80){chunk.start=i*80;fill(chunk,chunk.start,side)}
+   chunk.root.position.z=anchor+chunk.start-d
+  }
+  // Swap each bank only when its previous district is beyond the streamed terrain.
+  for(let i=0;i<2;i++){
+   const city=cities[i],side=i?-1:1
+   const district=i+2*Math.round((d-136-480*i)/960)
+   const gap=136+480*district-d
+   const opacity=T.MathUtils.smoothstep(gap,-205,-136)*(1-T.MathUtils.smoothstep(gap,192,280))
+   city.visible=opacity>0
+   for(const material of city.userData.fadeMaterials)material.opacity=opacity*material.userData.baseOpacity
+   if(!city.visible)continue
+   if(city.userData.district!==district){
+    layoutDistrict(port,city,district)
+    city.userData.district=district
+    city.rotation.y=side*Math.PI/2
+   }
+   city.position.set(side*(32-258),0,anchor+gap-20*side)
+  }
+ }}
+}

@@ -1,0 +1,29 @@
+.controller{position:fixed;top:max(14px,env(safe-area-inset-top));right:3vw;z-index:3;color:var(--gz-text)}
+.controller svg{position:static;display:inline-block;width:18px;height:18px;vertical-align:middle}
+.dock,.controls-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.dock{justify-content:end}
+#controls{margin-top:10px;padding:14px;width:min(344px,94vw);max-height:calc(100dvh - 86px);overflow:auto;gap:12px}
+#controls[hidden],#controls [data-slot="tabs-content"][data-state="inactive"],.clean .controller{display:none}
+#controls [data-slot="tabs-content"]{display:grid;gap:12px;margin-top:14px}
+#controls [data-slot="tabs-trigger"]{flex:1;display:flex;align-items:center;justify-content:center;gap:6px}
+#controls [data-slot="tabs-list"]{display:flex}
+#controls small{margin:0;text-transform:none;letter-spacing:0;font-size:12px;line-height:1.55;font-weight:400}
+#controls a{color:inherit}
+#controls .setting{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#controls .setting .gz-slider{max-width:58%}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+@media (hover:hover) and (pointer:fine){body .pad,body footer .drive{display:none}}
+#controls .gz-tabs__trigger{flex-direction:row;min-width:0;padding-inline:4px;font-size:13px}
+#controls .gz-tabs__trigger[data-state=active]{color:var(--gz-primary)}
+#controls [data-slot="tabs-content"]{min-width:0;gap:8px;margin-top:6px}
+#controls .gz-tabs__content{padding:0;animation:none}
+#controls .setting button{min-width:98px}
+@media(max-height:580px){
+ #controls{padding:10px;gap:6px}
+ #controls #route svg{height:52px}
+ #controls small{line-height:1.25}
+}
+@media(max-width:560px){
+ .controller{top:auto;bottom:calc(84px + env(safe-area-inset-bottom));display:flex;flex-direction:column-reverse}
+ #controls{margin:0 0 10px;max-height:calc(100dvh - 166px)}
+}
