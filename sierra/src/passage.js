@@ -28,26 +28,89 @@ export function courseHeading(x,d,speed){
 }
 
 // Stream banks past the launch within Sierra's high-resolution water window.
+// Exact underdamped spring for constant load during a frame.
+// Wind is normalized by Sierra, so compliance is calibrated in scene units.
+export function windSpring(decay,frequency){
+ let displacement=0,velocity=0
+ return (load,dt)=>{
+  const x=displacement-load,k=Math.exp(-decay*dt)
+  const c=Math.cos(frequency*dt),s=Math.sin(frequency*dt)/frequency
+  displacement=load+k*(x*c+(velocity+decay*x)*s)
+  velocity=k*(velocity*c-(decay*velocity+(decay**2+frequency**2)*x)*s)
+  return displacement
+ }
+}
+
 export function passage(ctx){
  const group=new T.Group(),base=level(anchor)
  const atlas=new T.TextureLoader(ctx.assets).load(new URL('./forest.webp',import.meta.url).href)
  atlas.colorSpace=T.SRGBColorSpace
  atlas.anisotropy=4
- const foliage=new T.MeshLambertMaterial({map:atlas,side:T.DoubleSide,alphaTest:.35,vertexColors:true})
- const breeze={value:new T.Vector2()}
+ const foliage=new T.MeshLambertMaterial({map:atlas,side:T.DoubleSide,alphaTest:.48,vertexColors:true})
+ const trunk=windSpring(2.8,3.4),twig=windSpring(6,10)
+ const breeze={value:new T.Vector4()}
  const sway=shader=>{
   shader.uniforms.breeze=breeze
-  shader.vertexShader='attribute float flutter; uniform vec2 breeze;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+  // The river has no billboard rotation. Its spare channel stores phase per leaf.
+  shader.vertexShader='attribute float flutter,billboard; varying float blade,cutDistance; uniform vec4 breeze;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
    #include <begin_vertex>
-   float phase=dot(instanceMatrix[3].xz,vec2(.28,.17))-breeze.x;
-   float gust=.64*sin(phase)+.27*sin(2.37*phase+3.*position.y);
-   transformed.xz+=min(flutter,.085)*breeze.y*gust*vec2(.59,.23);
+   vec2 axis=vec2(.25708,.96639);
+   float phase=dot(instanceMatrix[3].xz,axis)*.24-breeze.x;
+   float gust=.78+.19*sin(phase)+.12*sin(2.37*phase+position.y);
+   cutDistance=flutter>2.?flutter-2.-position.y:1.;
+   blade=step(flutter,-.99);
+   float h=max(0.,position.y);
+   float limb=sin(phase*1.6+position.x*4.+position.z*3.);
+   float bend=h*h*.025*gust*breeze.y+h*.012*limb*breeze.z;
+   float tip=max(0.,-flutter-1.);
+   float tremor=sin(phase*5.3+billboard);
+   float twist=sin(phase*8.2+billboard*1.7)*(uv.y-.5);
+   // Undo each tree's yaw and scale so adjacent crowns bend downwind together.
+   vec2 local=vec2(dot(instanceMatrix[0].xz,axis)/dot(instanceMatrix[0].xz,instanceMatrix[0].xz),
+                   dot(instanceMatrix[2].xz,axis)/dot(instanceMatrix[2].xz,instanceMatrix[2].xz));
+   transformed.xz+=local*length(instanceMatrix[1].xyz)*(bend+(flutter>2.?0.:clamp(flutter,0.,.085))*gust*.38*breeze.z);
+   transformed.y+=.006*h*limb*breeze.z+(.009*tip*tip*tremor+.005*blade*twist)*breeze.w;
+  `)
+  shader.fragmentShader='varying float blade,cutDistance;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    if(cutDistance<0.)discard;
+    if(blade<.5){
+      #include <map_fragment>
+    }
   `)
  }
- foliage.onBeforeCompile=sway
+ foliage.onBeforeCompile=shader=>{
+  sway(shader)
+  shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
+   #include <color_fragment>
+   if(blade>.5){
+    float side=abs(vMapUv.y-.5);
+    float vein=abs(fract((vMapUv.x-.34*side)*7.)-.5);
+    float midrib=1.-smoothstep(.0,.042,side);
+    float fine=1.-smoothstep(.0,.085,vein);
+    float nearLeaf=1.-smoothstep(5.,19.,length(vViewPosition));
+    diffuseColor.rgb*=.84+.23*vMapUv.x+nearLeaf*(.32*midrib+.14*fine);
+   }
+  `).replace('#include <normal_fragment_maps>',`
+   #include <normal_fragment_maps>
+   vec3 bent=cross(dFdx(vViewPosition),dFdy(vViewPosition));
+   bent*=inversesqrt(max(dot(bent,bent),1.e-16));
+   normal=normalize(mix(normal,bent,.38*blade));
+  `).replace('#include <lights_lambert_pars_fragment>',
+   T.ShaderChunk.lights_lambert_pars_fragment.replace('vec3 irradiance = dotNL * directLight.color;',`
+    // Use the shadowed light at the leaf, including on the underside.
+    float back=max(0.,-dot(geometryNormal,directLight.direction));
+    float through=pow(max(0.,-dot(geometryViewDir,directLight.direction)),3.);
+    vec3 irradiance=directLight.color*(dotNL+blade*back*(.23+.56*through)*vec3(.92,1.,.49));
+    vec3 halfDir=geometryViewDir+directLight.direction;
+    halfDir*=inversesqrt(max(1.e-6,dot(halfDir,halfDir)));
+    float sheen=pow(saturate(dot(geometryNormal,halfDir)),32.);
+    reflectedLight.directSpecular+=blade*.065*dotNL*sheen*directLight.color;
+   `)).replace('#include <opaque_fragment>','outgoingLight+=reflectedLight.directSpecular;\n#include <opaque_fragment>')
+ }
  const canopyDepth=new T.MeshDepthMaterial({map:atlas,alphaTest:foliage.alphaTest,side:T.DoubleSide,depthPacking:T.RGBADepthPacking})
  canopyDepth.onBeforeCompile=sway
- const models=[0,1,2,3,4].map(riverTree)
+ const models=[0,1,2,3,4].map(i=>riverTree(i))
+ const closeTrees=ctx.low?[]:[1,3].map(i=>[i,riverTree(i,true)])
  const terrain=new T.MeshStandardMaterial({normalMap:ctx.landscape.maps.jointN?.value??null,normalScale:new T.Vector2(.53,.53),map:ctx.landscape.maps.moraine.value,vertexColors:true,side:T.DoubleSide})
  const {granite,stone:gravel,graniteN}=ctx.landscape.maps
  terrain.onBeforeCompile=shader=>{
@@ -112,7 +175,7 @@ export function passage(ctx){
   root.add(new T.Mesh(geo,terrain),...trees,rocks)
   return {root,geo,position,uv,colors,trees,rocks}
  }
- const plant=rainforest(ctx)
+ const plant=rainforest(ctx,foliage,canopyDepth)
  const tiles=Array.from({length:12},tile)
  if(!ctx.low){
   const coarse=new T.IcosahedronGeometry(1,1)
@@ -191,7 +254,7 @@ export function passage(ctx){
     dummy.position.set(shore(d,side)+side*r,surface(d,r)+(isTree?-.105*h:-.13*h),d-start)
     dummy.rotation.set(isTree?0:random(),willow?(side<0?Math.PI:0)+random()-.5:isTree?random()*6.28:random(),isTree?0:random())
     const width=h*(.86+.38*random())
-    dummy.scale.set(isTree?width*1.14:h,h,isTree?width*1.14:h*.77)
+    dummy.scale.set(isTree?width:h,h,isTree?width:h*.77)
     const shade=(isTree?.86:.58)+random()*.32
     // Keep the random sequence stable across clearings. Moist hollows favour
     // shrubs and willows, with broken patches of conifers higher up.
@@ -287,7 +350,11 @@ export function passage(ctx){
  })
  ctx.scene.add(group)
  return {group,update(d,time=0){
-  breeze.value.set(time*1.48,ctx.reducedMotion?0:ctx.params?.wind??.5)
+  const dt=Math.max(0,time-lastTime)
+  const speed=ctx.reducedMotion?0:ctx.params?.wind??.5
+  const load=speed*speed*(1-2*(ctx.water?.headSea?.value??0))
+  breeze.value.set((ctx.water?.gustClock?.value??time)*1.48,trunk(load,dt),twig(load,dt),speed)
+  if(ctx.reducedMotion)breeze.value.setScalar(0)
   const {wind=.5,haze=1,noon=0,storm=0}=ctx.params??{}
   const density=Math.min(.68,.32*(1-.76*noon)+.12*(haze-1)+.18*storm)
   if(!ctx.reducedMotion)advection+=Math.max(0,time-lastTime)*(1+wind)
@@ -309,6 +376,11 @@ export function passage(ctx){
    const chunk=tiles[((i+6)%6)*2+(side>0?1:0)]
    if(chunk.start!==i*80){chunk.start=i*80;fill(chunk,chunk.start,side)}
    chunk.root.position.z=anchor+chunk.start-d
+   for(const [kind,geometry] of closeTrees){
+    const tree=chunk.trees[kind]
+    const next=Math.abs(chunk.start+40-d)<76?geometry:models[kind]
+    if(tree.geometry!==next){tree.geometry=next;tree.computeBoundingSphere()}
+   }
    if(chunk.farRock)chunk.rocks.geometry=Math.abs(chunk.start+40-d)<105?rock:chunk.farRock
   }
   // Swap each bank only when its previous district is beyond the streamed terrain.

@@ -1,3 +1,4 @@
+import {splitCrown} from './forest.js'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
@@ -23,7 +24,7 @@ export function stand(index,side,count){
  return picks
 }
 
-export function rainforest(ctx){
+export function rainforest(ctx,foliage,depth){
  if(!ctx.assets)return ()=>{}
  const urls=Object.values(import.meta.glob('./rainforest/*.glb',{eager:true,query:'?url',import:'default'}))
  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
@@ -39,7 +40,19 @@ export function rainforest(ctx){
     const scale=1/(box.max.y-box.min.y)
     const matrix=new T.Matrix4().makeScale(scale,scale,scale)
       .multiply(new T.Matrix4().makeTranslation(-origin.x,-origin.y,-origin.z)).multiply(mesh.matrixWorld)
-    return {mesh,matrix}
+    // Expand quantized attributes before transforming to river tree space.
+    const wood=mesh.geometry
+    for(const key of ['position','normal']){
+     const attr=wood.attributes[key],data=new Float32Array(attr.count*3)
+     const vertex=new T.Vector3()
+     for(let i=0;i<attr.count;i++)vertex.fromBufferAttribute(attr,i).toArray(data,i*3)
+     wood.setAttribute(key,new T.BufferAttribute(data,3))
+    }
+    wood.deleteAttribute('tangent')
+    wood.applyMatrix4(matrix)
+    mesh.material.onBeforeCompile=depth.onBeforeCompile
+    const crown=splitCrown(wood,id,ctx.low)
+    return {mesh,crown}
    })
    cache.set(id,entry)
   }
@@ -49,10 +62,11 @@ export function rainforest(ctx){
  }
  return (chunk,start,side,ground,shore,clear,cover)=>{
   for(const item of chunk.stand??[]){
-   if(item.batch){chunk.root.remove(item.batch);item.batch.dispose()}
+   for(const batch of item.batches){chunk.root.remove(batch);batch.dispose()}
    if(--item.entry.refs===0){
     cache.delete(item.id)
-    item.entry.pending.then(({mesh})=>{
+    item.entry.pending.then(({mesh,crown})=>{
+     crown.dispose()
      mesh.geometry.dispose()
      for(const t of new Set(Object.values(mesh.material)))if(t?.isTexture)t.dispose()
      mesh.material.dispose()
@@ -73,25 +87,30 @@ export function rainforest(ctx){
     }
     if(clear(d))continue
     const h=height*(.72+.47*random())
-    const width=h*(.55+.32*random())
+    const width=h*(.49+.24*random())
+    if(height>=10)r=Math.max(r,width+4)
     const m=new T.Matrix4().makeRotationY(random()*Math.PI*2)
     m.scale(new T.Vector3(width,h,width*(.82+.32*random())))
     m.setPosition(shore(d,side)+side*r,ground(d,r)-h*.055,z)
     poses.push({m,tone:random()})
    }
    if(!poses.length)continue
-   const entry=acquire(id),item={entry,id}
+   const entry=acquire(id),item={entry,id,batches:[]}
    items.push(item)
-   entry.pending.then(({mesh,matrix})=>{
+   entry.pending.then(({mesh,crown})=>{
     if(chunk.stand!==items)return
-    const batch=item.batch=new T.InstancedMesh(mesh.geometry,mesh.material,poses.length)
-    batch.name='Amazon '+(id+1)
-    poses.forEach(({m,tone},i)=>{
-     batch.setMatrixAt(i,m.multiply(matrix))
-     batch.setColorAt(i,new T.Color(.65+.34*tone,.83+.15*tone,.86-.24*tone))
-    })
-    batch.castShadow=batch.receiveShadow=true
-    chunk.root.add(batch)
+    for(const [geometry,material] of [[mesh.geometry,mesh.material],[crown,foliage]]){
+     const batch=new T.InstancedMesh(geometry,material,poses.length)
+     item.batches.push(batch)
+     batch.name='Amazon '+(id+1)
+     poses.forEach(({m,tone},i)=>{
+      batch.setMatrixAt(i,m)
+      batch.setColorAt(i,new T.Color(.65+.34*tone,.83+.15*tone,.86-.24*tone))
+     })
+     batch.customDepthMaterial=depth
+     batch.castShadow=batch.receiveShadow=true
+     chunk.root.add(batch)
+    }
    }).catch(error=>console.warn('River tree unavailable',id+1,error))
   }
  }

@@ -177,9 +177,60 @@ class Patch {
     }
   }
 
+  // Fold each blade along its midrib. Negative flutter marks individual
+  // blades, with zero extra displacement at the petiole.
+  shoot(x,y,z,a,length,drop,tint=[.18,.39,.064],palm=false,leaves=9){
+    const dx=cos(a)*length,dz=sin(a)*length
+    const phase=2.3*x+1.9*z+y
+    // Anchor petioles to the two actual stem segments, including the arch.
+    const arch=length*(palm?.23:.08)
+    this.stem([[x,y,z,.024],[x+dx*.5,y+drop*.5+arch,z+dz*.5,.016],
+      [x+dx,y+drop,z+dz,.008]],[.91,.92,.53])
+    for(let j=1;j<=leaves;j++){
+      const t=(j-.32-.29*sin(phase+j*3.7))/leaves
+      const angle=a+(j%2?1:-1)*(1.36-.76*t)+.29*sin(phase+j)
+      const l=(palm?.68-.23*t:.26+.15*sin(j*2.1+phase)**2)*length
+      const roll=.67*sin(phase+2.4*j),pitch=.41*sin(j+phase)-(palm?.38:0)
+      const breadth=palm?.105:.19+.072*cos(phase+j)**2
+      const hue=.5+.5*sin(phase+3*j)
+      const pigment=[tint[0]*(.79+.46*hue),tint[1]*(.85+.26*hue),tint[2]*(1.17-.28*hue)]
+      const stemY=y+t*drop+arch*(1-abs(2*t-1))
+      const petiole=.105*l
+      const ax=cos(angle),az=sin(angle)
+      const bx=x+t*dx,bz=z+t*dz
+      // A tapered double-sided strip keeps the subpixel petiole to two triangles.
+      for(const end of [0,1])for(const side of [-1,1]){
+        const across=side*(end?.005:.009),along=end*petiole
+        this.point(bx+along*ax-across*az,stemY+along*pitch+roll*across,
+          bz+along*az+across*ax,-pitch*ax+roll*az,1,-pitch*az-roll*ax,
+          tiles[6],.5+.1*side,.4+.1*end,[.61,.85,.36],1,0)
+      }
+      this.quad()
+      const bladeStart=this.count
+      for(const [u,v] of [[0,0],[.19,-.68],[.47,-1],[.76,-.64],[1,0],[.76,.64],[.47,1],[.19,.68],[.49,0]]){
+        const w=v*l*breadth
+        this.point(bx+(petiole+u*l)*ax-w*az,
+          stemY+petiole*pitch+l*(.45*u-.64*u*u-.095*abs(v)+pitch*u)+roll*w,
+          bz+(petiole+u*l)*az+w*ax,
+          (1.28*u-.45-pitch)*cos(angle)+(roll-.38*v)*sin(angle),1,
+          (1.28*u-.45-pitch)*sin(angle)-(roll-.38*v)*cos(angle),
+          [0,0,1,1],u,.5+.5*v,pigment,(.72+.38*t)*(v?.86:1),-1-u,phase+j*2.4)
+      }
+      for(let k=0;k<8;k++)this.indices.push(bladeStart+8,bladeStart+(k+1)%8,bladeStart+k)
+    }
+  }
+
   // The broadleaf textures follow convex branch surfaces. A shoot can
   // point up to the sky or hang down from the end of a willow bough.
   spray(x,y,z, w,h, a, reach, roll, id,tint,light, detailed=false) {
+    if(this.blades){
+      const shade=[.115*light,.32*light,.046*light]
+      for(const side of [-1,1]){
+        const rise=id===18?-h*(.84+.16*side):h*(.38+side*roll)
+        this.shoot(x,y,z,a+side*.83,w*.52,rise,shade,false,6)
+      }
+      return
+    }
     const tile=tiles[id], ax=cos(a),az=sin(a)
     const down=id===18, steps=detailed?2:1, flip=ax<0?-1:1
     const flex=down? .091:.036
@@ -244,11 +295,20 @@ class Patch {
           [ex-.08,ey-drop*.82,ez,.023],[ex,ey-drop,ez+.09,.009]],[.63,.94,.42])
       }
       if(!thin)this.stem([[sx,sy,sz,r*.44],[ex,ey,ez,r*.093]],bark)
-      this.spray(ex,ey,ez,span,height,a,reach,roll,alder?17:16,tint,light,!low)
+      if(vines){
+        // Separate the two leaf fans at the fork so the branch remains visible.
+        for(const sign of [-1,1]){
+          const angle=a+sign*.92
+          const tx=ex+cos(angle)*span*.17,tz=ez+sin(angle)*span*.17
+          this.stem([[ex,ey,ez,r*.11],[tx,ey+height*.12,tz,r*.04]],bark)
+          if(this.blades)this.shoot(tx,ey+height*.12,tz,angle,span*.31,height*.21)
+          this.spray(tx,ey+height*.12,tz,span*(this.blades?.33:.43),height*.64,angle,reach,roll+.14*sign,sign>0?17:16,tint,light,true)
+        }
+      }else this.spray(ex,ey,ez,span,height,a,reach,roll,alder?17:16,tint,light,!low)
     }
   }
 
-  willow(x,y,z,h,tint,rng,side,low,water,rootGround,leanScale=1) {
+  willow(x,y,z,h,tint,rng,side,low,water,rootGround,leanScale=1,leafScale=1) {
     const bark=[.87,.98,1.21]
     const radius=h*(.031+.012*rng())
     const lean=h*(.18+.11*rng())*leanScale
@@ -283,7 +343,7 @@ class Patch {
       this.stem([[sx,sy,sz,.37*radius],[mx,my,mz,.24*radius],
         [ex,ey,ez,.15*radius],[tx,ty,tz,.055*radius]],bark,low?3:4)
       const light=(upper? .94:.8)*(.79+.35*rng())
-      this.spray(mx,my,mz,h*(.44+.22*rng()),h*(.26+.15*rng()),
+      this.spray(mx,my,mz,leafScale*h*(.44+.22*rng()),leafScale*h*(.26+.15*rng()),
         a+.68,.55,(rng()-.5)*.51,19,tint,light,true)
       // Shorter curtains on the shore side. Low, waterside leaders can
       // trail right down to the water before turning back up at the tip.
@@ -302,8 +362,9 @@ class Patch {
           // The short, sheltered shoot at the fork leaves a gap between
           // the two long trailing sprays, exposing the branch behind it.
           const short=j===2
+          if(this.blades&&!short)this.shoot(tx,ty,tz,heading,h*.104,-height*.54)
           this.spray(tx+(ex-tx)*ratio,ty+(ey-ty)*ratio,tz+(ez-tz)*ratio,
-            short?w*.63:w,short?height*(.62+roll*.46):height,
+            leafScale*(short?w*.63:w),leafScale*(short?height*(.62+roll*.46):height),
             heading,tilt,roll,18,tint,light*k,true)
         }
       }
@@ -461,11 +522,108 @@ class Patch {
   }
 }
 
-export function riverTree(kind){
+// Heights of the clear bole on the 21 normalized Tripo exports.
+const forks=[.36,.29,.5,.35,.38,.27,.31,.27,.23,.18,.43,.23,.13,.29,.39,.46,.44,.18,.32,.18,.29]
+
+export function splitCrown(wood,id,low){
+  const cut=forks[id]
+  if(!cut)throw Error('Missing tree fork '+id)
+  const pos=wood.attributes.position,index=wood.index.array
+  // A few fronds hang below the fork. Keep only faces connected to roots
+  // below the cutting plane, welding UV seams by their decoded position.
+  const parent=Int32Array.from({length:pos.count},(_,i)=>i)
+  const weld=new Map()
+  function root(i){
+    while(parent[i]!==i)i=parent[i]=parent[parent[i]]
+    return i
+  }
+  for(let i=0;i<pos.count;i++)if(pos.getY(i)<cut){
+    const key=[pos.getX(i),pos.getY(i),pos.getZ(i)].map(x=>Math.round(x*10000)).join(',')
+    if(weld.has(key))parent[i]=weld.get(key)
+    else weld.set(key,i)
+  }
+  for(let i=0;i<index.length;i+=3)for(let e=0;e<3;e++){
+    const a=index[i+e],b=index[i+(e+1)%3]
+    if(pos.getY(a)<cut&&pos.getY(b)<cut)parent[root(a)]=root(b)
+  }
+  const roots=new Set()
+  for(let i=0;i<pos.count;i++)if(pos.getY(i)<.055)roots.add(root(i))
+  const kept=[],joins=Array.from({length:id===16?2:1},()=>new THREE.Vector3())
+  for(let i=0;i<index.length;i+=3){
+    const a=index[i],b=index[i+1],c=index[i+2]
+    if(!roots.has(root(a))&&!roots.has(root(b))&&!roots.has(root(c)))continue
+    kept.push(a,b,c)
+    if(Math.max(pos.getY(a),pos.getY(b),pos.getY(c))<cut)continue
+    // Locate the trunk axis at the actual edge intersections, even on
+    // decimated stems with a single long triangle from root to crown.
+    for(let e=0;e<3;e++){
+      const u=index[i+e],v=index[i+(e+1)%3]
+      if((pos.getY(u)<cut)===(pos.getY(v)<cut))continue
+      const t=(cut-pos.getY(u))/(pos.getY(v)-pos.getY(u))
+      const x=THREE.MathUtils.lerp(pos.getX(u),pos.getX(v),t)
+      const join=joins[id===16&&x>0?1:0]
+      join.x+=x
+      join.z+=THREE.MathUtils.lerp(pos.getZ(u),pos.getZ(v),t)
+      join.y++
+    }
+  }
+  wood.setAttribute('billboard',new THREE.BufferAttribute(new Float32Array(pos.count),1))
+  wood.setAttribute('flutter',new THREE.BufferAttribute(new Float32Array(pos.count).fill(2+cut),1))
+  if(joins.some(j=>!j.y)||!kept.length)throw Error('Invalid Tripo trunk '+id)
+  wood.setIndex(kept)
+  const patch=new Patch(()=>{},()=>{}),rng=rand(3141+id)
+  const species=id%13,palm=[3,4,11].includes(species)
+  const bark=[1.14,1.09,.91],fork=cut*10
+  // Export 17 is a pair of palms with a shared root ball.
+  for(const join of joins){
+    join.multiplyScalar(10/join.y)
+    const tip=palm?(id===16&&join.x<0?5.6:6.55):8.19+.42*rng()
+    const spread=[1.2,.93,1.1,1,1,1.09,1.25,.91,1,.95,1.13,1,.85][species]
+    const count=low?10:palm?16:19
+    const {x,z}=join
+    const lean=(rng()-.5)*(palm?1.8:1.25),twist=rng()*2*PI
+    const leader=t=>[x+lean*t+.21*sin(t*PI),fork+(tip-fork)*t,z+.39*t*cos(twist),.28*(1-t)+(palm?.17:.045)*t]
+    const nodes=[leader(0),leader(.5),leader(1)]
+    patch.stem([[x,fork-.72,z,.41],...nodes],bark,7)
+    for(let j=0;j<count;j++){
+      const t=(j+rng()*.84)/count,a=twist+j*2.4+rng()*1.02
+      const u=palm?.91+.09*t:t**(species===2?.56:1.1)
+      const segment=u<.5?0:1
+      const [sx,y,sz]=nodes[segment].map((v,i)=>THREE.MathUtils.lerp(v,nodes[segment+1][i],2*u-segment))
+      const r=palm?2.35-1.32*t:spread*(1.32+rng()*1.49)*(1-.82*t**(species===2||species===0?4:2))
+      const dy=palm?-.25+2.62*t:.14+rng()*1.25+.36*sin(a-twist)
+      const tx=sx+r*cos(a),tz=sz+r*sin(a)
+      const tint=species===8?[.79,.42,.035]:[.07+rng()*.12,.19+rng()*.22,.033+rng()*.043]
+      const elbow=[sx+.48*r*cos(a+.29),y+dy*.59+.25,sz+.48*r*sin(a+.29),.069]
+      patch.stem([[sx,y,sz,.12],elbow,[tx,y+dy,tz,.029]],bark)
+      // Both shoots start on the actual branch. Shade leaves inside the
+      // crown and stagger their inclination so light can reach the fork.
+      if(!palm){
+        const size=(1.72+1.38*rng())*(1-.34*t*t*t)
+        const turn=rng()-.5
+        const inner=tint.map(c=>c*(.55+.32*t))
+        const sign=j%2?1:-1
+        patch.shoot(tx,y+dy,tz,a+sign*(2.16+turn),size*.74,size*.39,inner,false,6)
+        if(!low)patch.shoot(elbow[0],elbow[1],elbow[2],a-sign*1.37,size*.76,
+          size*(.18+turn*.59),inner,false,7)
+      }
+      const n=palm?1:low?2:4
+      for(let k=0;k<n;k++){
+        const angle=a+(k-(n-1)/2)*.91
+        patch.shoot(tx,y+dy,tz,angle,palm?2.32-t:1.68+rng()*.85,
+          palm?-1.87+2.64*t:rng()*1.44-.51,tint,palm)
+      }
+    }
+  }
+  return patch.geometry().scale(.1,.1,.1)
+}
+
+export function riverTree(kind,blades=false){
   const patch=new Patch(()=>{},()=>{})
+  patch.blades=blades
   const rng=rand(97+kind)
   if(kind===0)patch.broadleaf(0,0,0,10,10,[.89,1,.66],rng,1,true,true,true)
-  else if(kind===3)patch.willow(0,0,0,10,[.86,1,.74],rng,1,true,0)
+  else if(kind===3)patch.willow(0,0,0,10,[.86,1,.74],rng,1,true,0,null,1,.62)
   else if(kind===4){
     for(let i=0;i<5;i++)patch.tuft(rng()-.5,0,rng()-.5,9,5+5*rng(),i*1.26,i===0?13:11,[.91,1,.8],1,()=>0)
   }
