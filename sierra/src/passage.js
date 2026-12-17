@@ -33,7 +33,7 @@ export function passage(ctx){
  const atlas=new T.TextureLoader(ctx.assets).load(new URL('./forest.webp',import.meta.url).href)
  atlas.colorSpace=T.SRGBColorSpace
  atlas.anisotropy=4
- const pine=new T.MeshLambertMaterial({map:atlas,side:T.DoubleSide,alphaTest:.35,vertexColors:true})
+ const foliage=new T.MeshLambertMaterial({map:atlas,side:T.DoubleSide,alphaTest:.35,vertexColors:true})
  const breeze={value:new T.Vector2()}
  const sway=shader=>{
   shader.uniforms.breeze=breeze
@@ -44,14 +44,14 @@ export function passage(ctx){
    transformed.xz+=min(flutter,.085)*breeze.y*gust*vec2(.59,.23);
   `)
  }
- pine.onBeforeCompile=sway
- const canopyDepth=new T.MeshDepthMaterial({map:atlas,alphaTest:pine.alphaTest,side:T.DoubleSide,depthPacking:T.RGBADepthPacking})
+ foliage.onBeforeCompile=sway
+ const canopyDepth=new T.MeshDepthMaterial({map:atlas,alphaTest:foliage.alphaTest,side:T.DoubleSide,depthPacking:T.RGBADepthPacking})
  canopyDepth.onBeforeCompile=sway
  const models=[0,1,2,3,4].map(riverTree)
- const terrain=new T.MeshStandardMaterial({map:ctx.landscape.maps.moraine.value,vertexColors:true,side:T.DoubleSide})
+ const terrain=new T.MeshStandardMaterial({normalMap:ctx.landscape.maps.jointN?.value??null,normalScale:new T.Vector2(.53,.53),map:ctx.landscape.maps.moraine.value,vertexColors:true,side:T.DoubleSide})
  const {granite,stone:gravel,graniteN}=ctx.landscape.maps
  terrain.onBeforeCompile=shader=>{
-  shader.uniforms.cliff=granite
+  shader.uniforms.cliff=ctx.landscape.maps.joint??granite
   shader.uniforms.gravel=gravel
   shader.vertexShader='varying vec2 bank;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
    #include <begin_vertex>
@@ -59,27 +59,29 @@ export function passage(ctx){
   `)
   shader.fragmentShader='uniform sampler2D cliff,gravel; varying vec2 bank;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
    vec3 grass=texture2D(map,vMapUv).rgb;
-   vec3 rock=texture2D(cliff,vMapUv*.67).rgb;
+   vec3 rock=texture2D(cliff,vMapUv*vec2(.76,.56)).rgb;
+   rock*=.58+.62*texture2D(cliff,vMapUv*2.3).g;
    vec3 shingle=texture2D(gravel,vMapUv*2.4).rgb;
    float height=bank.x+.32*(rock.g-.4);
    float slope=1.-smoothstep(.48,.84,bank.y+.17*(grass.g-.4));
-   vec3 ground=mix(grass,rock,slope);
+   float ledge=smoothstep(.4,.72,rock.r+.23*grass.g);
+   vec3 ground=mix(grass*vec3(.48,.78,.36),rock,max(slope,ledge*.65));
    ground=mix(shingle,ground,smoothstep(.14,.85,height));
    diffuseColor.rgb*=ground*mix(.52,1.25,smoothstep(.02,.34,height));
   `)
  }
  const stone=new T.MeshStandardMaterial({map:granite.value,normalMap:graniteN?.value??null})
  const dummy=new T.Object3D(),color=new T.Color()
- const rock=new T.IcosahedronGeometry(1,1)
+ const rock=new T.IcosahedronGeometry(1,ctx.low?1:2)
  const vertices=rock.attributes.position
  for(let i=0;i<vertices.count;i++){
   const x=vertices.getX(i),y=vertices.getY(i),z=vertices.getZ(i)
-  const radius=.95+.23*noise(x*2+y,z*2)
+  const radius=.95+.23*noise(x*2+y,z*2)+.085*noise(x*5-z,y*5)
   vertices.setXYZ(i,x*radius,y*radius*.72,z*radius)
  }
  rock.computeVertexNormals()
  const rows=[-Infinity,-8,-3,-1,0,.4,1,2,4,6,9,12,15,18,22,27,34,42,52,64,80]
- const offsets=rows.flatMap((r,i)=>i<9?[r]:[(rows[i-1]+r)/2,r])
+ const offsets=rows.flatMap((r,i)=>i<9?[r]:Array.from({length:4},(_,j)=>T.MathUtils.lerp(rows[i-1],r,(j+1)/4)))
  const seed=ctx.seed??Math.floor(Math.random()*2147483647)
  const sites=new Map()
  function habitat(cycle){
@@ -104,7 +106,7 @@ export function passage(ctx){
   const {position,uv}=geo.attributes
   const colors=new T.BufferAttribute(new Float32Array(position.count*3),3)
   geo.setAttribute('color',colors)
-  const trees=models.map((geo,i)=>new T.InstancedMesh(geo,pine,[155,64,115,9,142][i])),rocks=new T.InstancedMesh(rock,144)
+  const trees=models.map((geo,i)=>new T.InstancedMesh(geo,foliage,[113,68,158,9,142][i])),rocks=new T.InstancedMesh(rock,stone,112)
   for(const mesh of [...trees,rocks])mesh.instanceColor=new T.InstancedBufferAttribute(new Float32Array(mesh.count*3),3)
   for(const mesh of trees)mesh.customDepthMaterial=canopyDepth
   root.add(new T.Mesh(geo,terrain),...trees,rocks)
@@ -112,6 +114,13 @@ export function passage(ctx){
  }
  const plant=rainforest(ctx)
  const tiles=Array.from({length:12},tile)
+ if(!ctx.low){
+  const coarse=new T.IcosahedronGeometry(1,1)
+  const v=coarse.attributes.position
+  for(let i=0;i<v.count;i++)v.setY(i,v.getY(i)*.72)
+  coarse.computeVertexNormals()
+  for(const chunk of tiles)chunk.farRock=coarse
+ }
  function fill(chunk,start,side){
   const {geo,position,uv,colors,trees,rocks}=chunk
   const random=rand(start*31+side*801)
@@ -123,10 +132,17 @@ export function passage(ctx){
    const ridge=1-Math.abs(noise(d*.026+side*31,r*.042))
    const erosion=Math.abs(noise(d*.11+r*.04,side*17+r*.054))
    const relief=T.MathUtils.smoothstep(r,9,60)*(21*ridge**3-8*erosion+5*noise(d*.009,side*21))
-   const rise=relief+outcrop+r*(.21+.09*Math.sin(d*.14)+.12*noise(d*.12,r*.2))+
+   // Erode continuous beds into the bank so roots and cliffs share one surface.
+   const seam=r+.19*d+2.8*noise(d*.058,r*.08)
+   const shelf=1.65*Math.tanh(3*Math.sin(.86*seam))+.73*noise(d*.48,r*.51)
+   const rise=T.MathUtils.smoothstep(r,3,13)*(shelf+1.8)+relief+outcrop+r*(.21+.09*Math.sin(d*.14)+.12*noise(d*.12,r*.2))+
     Math.max(0,r-9)*(.42+.31*Math.sin(.031*d+side)+.16*noise(d*.048,r*.05))
-   const slope=Math.max(T.MathUtils.smoothstep(quayDistance(d,side),76,103),T.MathUtils.smoothstep(r,48,80))
-   return T.MathUtils.lerp(.014*r,rise,slope)
+   // The port cuts a terrace into a lower, wooded foothill.
+   const hill=T.MathUtils.smoothstep(r,47,80)*(22+9*noise(d*.024,side*31)+3*noise(d*.092,r*.08))
+   // Suppress short, amplified ridges at the outer edge of the terrain grid.
+   const crest=35+11*noise(d*.018,side*19)+4*noise(d*.065,side*5)+.32*relief
+   const flank=T.MathUtils.lerp(rise,crest,T.MathUtils.smoothstep(r,39,78))
+   return T.MathUtils.lerp(.014*r+hill,flank,T.MathUtils.smoothstep(quayDistance(d,side),76,137))
   }
   let k=0
   for(let i=0;i<=80;i++){
@@ -137,7 +153,7 @@ export function passage(ctx){
     const r=Math.max(offset,side*(channel-edge))
     const y=height(d,r)
     position.setXYZ(k,edge+side*r,base+y,i)
-    uv.setXY(k,d*.11,(edge+side*(r+y))*.13)
+    uv.setXY(k,d*.11,(side*(r+y*.75))*.13)
     color.setHex(r<0?0x887e64:r<2?0xd4bda2:r<15?0x95a678:0xb8b7ab)
     if(r>15)color.multiplyScalar(.98-.39*ridgeCover(d,r,side)*T.MathUtils.smoothstep(r,15,40))
     colors.setXYZ(k++,color.r,color.g,color.b)
@@ -165,25 +181,25 @@ export function passage(ctx){
    // A recycled tile can have many more trees than the previous district.
    for(let i=0;i<batch.instanceMatrix.count;i++){
     const shrub=batch===trees[2],willow=batch===trees[3],grass=batch===trees[4]
-    const d=start+random()*80,r=grass?.08+random()**2*2:willow?3.8+random()*4:batch===trees[0]?6+random()*68:shrub?.85+random()**2*6:isTree?1.1+random()**1.3*59:random()**2*9-.75
+    const d=start+random()*80,r=grass?.08+random()**2*2:willow?3.8+random()*4:batch===trees[0]?6+random()*68:shrub?.65+random()**1.4*17:isTree?1.1+random()**1.3*59:random()**2*9-.75
     const station=((d%960)+960)%960
     const shrine=Math.abs(station-(side===1?423:204))<9
     const glade=side<0&&clearing(d)
-    const cleared=quay(d)&&r<51||shrine&&r<11||glade&&r<4
+    const cleared=quay(d)&&r<51||shrine&&isTree&&r<(shrub||grass?1:7)||glade&&r<4
     const grove=noise(d*.052+side*37,r*.091+side*12)
-    const h=grass?.29+random()*.78:willow?5+random()*4:shrub?.32+random()*1.29:isTree?(3+random()*12)*(.78+.27*noise(d*.06,r*.1)+.32*Math.min(1,r/14)):.13+random()**3*(.9+2.2*noise(d*.07,side)**2)
-    dummy.position.set(shore(d,side)+side*r,surface(d,r)+(isTree?-.065*h:-.13*h),d-start)
+    const h=grass?.29+random()*.78:willow?5+random()*4:shrub?1+random()*3.8:isTree?(3+random()*12)*(.78+.27*noise(d*.06,r*.1)+.32*Math.min(1,r/14)):.15+random()**2*(.88+1.45*noise(d*.07,side)**2)
+    dummy.position.set(shore(d,side)+side*r,surface(d,r)+(isTree?-.105*h:-.13*h),d-start)
     dummy.rotation.set(isTree?0:random(),willow?(side<0?Math.PI:0)+random()-.5:isTree?random()*6.28:random(),isTree?0:random())
     const width=h*(.86+.38*random())
-    dummy.scale.set(isTree?width:h,h,isTree?width:h*.77)
-    const shade=.86+random()*.32
+    dummy.scale.set(isTree?width*1.14:h,h,isTree?width*1.14:h*.77)
+    const shade=(isTree?.86:.58)+random()*.32
     // Keep the random sequence stable across clearings. Moist hollows favour
     // shrubs and willows, with broken patches of conifers higher up.
     if(cleared)continue
-    const threshold=grass?-.34:shrub?-.12:willow?.12:r<7?.14:-.27
+    const threshold=grass?-.34:shrub?-.43:willow?.12:r<7?-.12:-.52
     const upland=T.MathUtils.smoothstep(r,13,32)
     const cover=ridgeCover(d,r,side)
-    if(isTree&&grove<threshold+upland*(1.3-2.03*cover))continue
+    if(isTree&&grove<threshold+upland*(1.54-2.25*cover))continue
     if(isTree&&r>22&&Math.abs(height(d,r+1)-height(d,r-1))>3.5)continue
     dummy.updateMatrix()
     batch.setMatrixAt(visible,dummy.matrix)
@@ -222,9 +238,69 @@ export function passage(ctx){
  group.traverse(mesh=>{
   if(mesh.isMesh)mesh.castShadow=mesh.receiveShadow=true
  })
+ // Depth-tested wisps in river coordinates. The lower bank clears before
+ // it reaches the camera, leaving the cockpit and controls unobscured.
+ let advection=0,lastTime=0
+ const drift={value:new T.Vector3()}
+ const veil=new T.ShaderMaterial({
+  transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
+  uniforms:{field:ctx.landscape.maps.weather??{value:null},drift},
+  vertexShader:`
+   varying vec2 st;
+   varying float range;
+   void main(){
+    st=uv;
+    vec4 view=modelViewMatrix*vec4(position,1.);
+    range=-view.z;
+    gl_Position=projectionMatrix*view;
+   }`,
+  fragmentShader:`
+   uniform sampler2D field;
+   uniform vec3 drift;
+   varying vec2 st;
+   varying float range;
+   void main(){
+    vec2 p=st-0.5;
+    vec2 q=st*vec2(.83,.39)+vec2(drift.x,drift.z);
+    float cloud=texture2D(field,q).r;
+    float curl=texture2D(field,q*2.72+cloud*.084).r;
+    p.y+=.19*(curl-.5)+.26*(cloud-.5);
+    float rim=(1.-smoothstep(.03,.25,dot(p,p)))*(1.-smoothstep(.22,.5,abs(st.y-.5)));
+    float opacity=drift.y*rim*smoothstep(12.,50.,range)*smoothstep(.15,.85,.68*cloud+.32*curl);
+    gl_FragColor=vec4(.72,.815,.86,opacity);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+   }`
+ })
+ const fogPlane=new T.PlaneGeometry()
+ const wisps=Array.from({length:6},(_,i)=>{
+  const mesh=new T.Mesh(fogPlane,veil)
+  mesh.scale.set(i<3?72:310,i<3?8:39,1)
+  mesh.name=i<3?'River mist':'Low cloud'
+  mesh.userData.mist=new T.Vector3()
+  mesh.onBeforeRender=()=>{
+   drift.value.copy(mesh.userData.mist)
+   veil.uniformsNeedUpdate=true
+  }
+  group.add(mesh)
+  return mesh
+ })
  ctx.scene.add(group)
  return {group,update(d,time=0){
   breeze.value.set(time*1.48,ctx.reducedMotion?0:ctx.params?.wind??.5)
+  const {wind=.5,haze=1,noon=0,storm=0}=ctx.params??{}
+  const density=Math.min(.68,.32*(1-.76*noon)+.12*(haze-1)+.18*storm)
+  if(!ctx.reducedMotion)advection+=Math.max(0,time-lastTime)*(1+wind)
+  lastTime=time
+  for(let i=0;i<wisps.length;i++){
+   const high=i>=3,span=high?88:49
+   const cell=Math.floor(d/span)+i%3+1
+   const gap=cell*span-d
+   const w=wisps[i]
+   w.position.set(high?18*Math.sin(cell):middle(cell*span),base+(high?32+9*Math.sin(cell*4):2.4),anchor+gap)
+   w.userData.mist.set(advection*(high?.0023:.0012),density*(high?1:.64)*
+    T.MathUtils.smoothstep(gap,0,span)*(1-T.MathUtils.smoothstep(gap,2*span,3*span)),cell*.37+(high?.22:0))
+  }
   birds(d,time)
   fish(d,time)
   encounters(d,time)
@@ -233,6 +309,7 @@ export function passage(ctx){
    const chunk=tiles[((i+6)%6)*2+(side>0?1:0)]
    if(chunk.start!==i*80){chunk.start=i*80;fill(chunk,chunk.start,side)}
    chunk.root.position.z=anchor+chunk.start-d
+   if(chunk.farRock)chunk.rocks.geometry=Math.abs(chunk.start+40-d)<105?rock:chunk.farRock
   }
   // Swap each bank only when its previous district is beyond the streamed terrain.
   for(let i=0;i<2;i++){

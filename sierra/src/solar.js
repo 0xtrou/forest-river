@@ -32,11 +32,12 @@ export function setSunDirection(out,{params,game,nav,study}){
   const pool=!game.active&&nav.index===0;
   const bank=!game.active&&(nav.index===1||nav.index===4);
   const {warm,storm,noon}=params;
-  const y=params.sunY??(study?.bank ? .49 : noon ? .812 : storm ? .413 :
-    warm ? (lake ? .132 : bank ? .243 : .187) :
+  const riverMorning=game.active&&game.launch&&params.weather==='morning';
+  const y=params.sunY??(study?.bank ? .49 : noon ? .812 : storm&&!game.launch ? .413 :
+    riverMorning ? .45 : warm ? (lake ? .132 : bank ? .243 : .187) :
     lake ? .249 : cove ? .318 : bank ? .579 : game.active ? .48 : pool ? .456 : .367);
   const x=params.sunX??(study?.bank ? -.277 : noon ? (downstream ? -.374 : .396) :
-    lake ? -.351 : cove ? .736 : bank ? -.54 : game.active ? .33 : pool ? .084 : .132);
+    riverMorning ? -.67 : lake ? -.351 : cove ? .736 : bank ? -.54 : game.active ? .33 : pool ? .084 : .132);
   const sign=downstream?1:-1;
   if(out.x===x&&out.y===y&&Math.sign(out.z)===sign)return false;
   out.x=x;out.y=y;out.z=sign*Math.sqrt(1-x*x-y*y);

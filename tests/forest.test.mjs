@@ -16,9 +16,16 @@ test('recycled banks restore canopy counts after passing a clearing',t=>{
   river.update(d)
   const trees=[]
   river.group.traverse(mesh=>{
-   if(!mesh.isInstancedMesh||!mesh.geometry.attributes.flutter)return
+   if(mesh.geometry instanceof T.PlaneGeometry&&mesh.material.isMeshStandardMaterial){
+    assert.ok(mesh.geometry.attributes.position.array.every(Number.isFinite))
+    assert.ok(mesh.geometry.attributes.normal.array.every(Number.isFinite))
+   }
+   if(!mesh.isInstancedMesh)return
+   assert.ok(mesh.material.isMaterial)
+   assert.ok(mesh.instanceMatrix.count>0)
    assert.ok(mesh.count<=mesh.instanceMatrix.count)
    assert.ok(mesh.instanceMatrix.array.every(Number.isFinite))
+   if(!mesh.geometry.attributes.flutter)return
    assert.equal(mesh.customDepthMaterial.onBeforeCompile,mesh.material.onBeforeCompile)
    trees.push(mesh.count)
   })
@@ -28,6 +35,20 @@ test('recycled banks restore canopy counts after passing a clearing',t=>{
  assert.equal(first.length,60)
  assert.notDeepEqual(counts(480),first)
  assert.deepEqual(counts(0),first)
+ const layers=river.group.children.filter(m=>m.userData.mist)
+ assert.equal(layers.length,6)
+ for(const d of [49,88]){
+  river.update(d-.001,2)
+  const before=layers.map(m=>m.userData.mist.y).sort()
+  river.update(d+.001,2)
+  const after=layers.map(m=>m.userData.mist.y).sort()
+  assert.ok(after.every((a,i)=>Math.abs(a-before[i])<.0001))
+  const drift=layers[0].userData.mist.x
+  river.update(d+.001,2)
+  assert.equal(layers[0].userData.mist.x,drift)
+  river.update(d+.001,3)
+  assert.ok(layers[0].userData.mist.x>drift)
+ }
 })
 
 test('upland forest and exposed hills occur on both banks',async()=>{
@@ -54,4 +75,17 @@ test('the four habitats can select every Tripo tree',async()=>{
  }
  assert.equal(ids.size,files.length)
  assert.ok(Math.min(...heights)<2&&Math.max(...heights)>=20)
+})
+
+test('clouds affect illumination without relocating the river sun',async()=>{
+ const {setSunDirection}=await import('../sierra/src/solar.js')
+ const ctx={game:{active:true,launch:true,lake:true},params:{}}
+ for(const weather of ['morning','noon','dusk']){
+  ctx.params={weather,noon:weather==='noon',warm:weather==='dusk',storm:0}
+  const sun=new T.Vector3()
+  setSunDirection(sun,ctx)
+  assert.ok(Math.abs(sun.length()-1)<1e-6)
+  ctx.params.storm=.9
+  assert.equal(setSunDirection(sun,ctx),false)
+ }
 })

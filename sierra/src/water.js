@@ -1236,6 +1236,14 @@ const fragmentShader = shared + /* glsl */`
       const float softness=.89;
     #endif
     float terrainLight=mix(sunVisibility(openWater),vLight,motor?0.:softness*openWater);
+    float solarCoverage=1.;
+    #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+      if(motor){
+        vec3 q=vDirectionalShadowCoord[0].xyz/vDirectionalShadowCoord[0].w;
+        vec3 edge=min(q,1.-q);
+        solarCoverage=smoothstep(0.,.07,min(edge.x,min(edge.y,edge.z)));
+      }
+    #endif
     float visibility=terrainLight*boatSun();
     float light=visibility*vSunBeam;
     vec4 caps = mix(texture2D(atlas,aFine*.502 + swirls.rg * .075),
@@ -1347,7 +1355,7 @@ const fragmentShader = shared + /* glsl */`
     float fresnel=filmFresnel(V,normalize(mix(sunFace,opticalN,.649*waterFace)),path);
     water=mix(water,reflected,fresnel);
     water+=crestLightThrough(N,V,slope,velocity.b,tke,light,fresnel);
-    water+=directSun(V,sunFace,longSlope,visibility,tke,fresnel);
+    water+=directSun(V,motor?opticalN:sunFace,longSlope,visibility*solarCoverage,tke,fresnel);
 
     // No rip-breaking film far out on the open lake. Keep the transom
     // wash, ripples, stone rings and shore contact, but bypass the four

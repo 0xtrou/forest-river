@@ -15,15 +15,15 @@ export function helm(boat,ctx){
  wheel.position.set(-.51,.592,.285)
  wheel.rotation.x=.42
  boat.add(wheel)
- mount(wheel,new T.TorusGeometry(.166,.014,8,40),rubber,0,0,0)
- mount(wheel,new T.CylinderGeometry(.045,.038,.15,16),metal,0,0,.048).rotation.x=Math.PI/2
+ mount(wheel,new T.TorusGeometry(.166,.014,ctx.low?8:16,ctx.low?40:80),rubber,0,0,0)
+ mount(wheel,new T.CylinderGeometry(.045,.038,.15,ctx.low?16:36),metal,0,0,.048).rotation.x=Math.PI/2
  const spoke=new T.BoxGeometry(.155,.014,.014)
  for(let i=0;i<3;i++){
   const a=Math.PI*(i*2/3+.5)
   mount(wheel,spoke,metal,.09*Math.cos(a),.09*Math.sin(a),0).rotation.z=a
  }
  const lever=mount(boat,new T.BoxGeometry(.023,.156,.023),metal,-.787,.568,.37)
- mount(lever,new T.SphereGeometry(.035,12,8),rubber,0,.081,0)
+ mount(lever,new T.SphereGeometry(.035,ctx.low?12:28,ctx.low?8:18),rubber,0,.081,0)
  const canvas=document.createElement('canvas')
  canvas.width=384;canvas.height=192
  const c=canvas.getContext('2d')

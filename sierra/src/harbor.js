@@ -3,52 +3,83 @@ import {level,noise,rand} from './world.js'
 
 export function harbor(group,alpine,low,atlas){
  const random=rand(782),base=level(236)
- const ridge=new T.PlaneGeometry(480,154,low?256:420,low?88:160)
+ const ridge=new T.PlaneGeometry(480,154,low?288:512,low?96:184)
  // Summit, depth, relief and the two flanks of each massif, in metres.
  const summits=[[-180,346,95,53,36],[-112,368,72,33,65],[-65,398,68,29,42],
-  [18,390,60,58,41],[73,370,112,47,62],[152,336,81,55,26],[207,399,94,47,38]]
+  [17,388,82,67,29],[78,370,111,108,27],[108,362,67,22,24],[151,359,83,36,26],[207,399,94,47,38]]
  const p=ridge.attributes.position
  const site=new T.BufferAttribute(new Float32Array(p.count*4),4)
  ridge.setAttribute("site",site)
  for(let i=0;i<p.count;i++){
   const x=p.getX(i),z=350-p.getY(i)
   const rise=Math.min(1,(z-273)/55)
-  const fold=x+11*noise(x*.017,z*.019)+.26*(z-350)
+  const fold=x+7*noise(x*.017,z*.019)+.38*(z-350)
   const spine=1-Math.abs(noise(fold*.024,z*.016))
   const ribs=1-Math.abs(noise(fold*.084,z*.039))
   let relief=0
   for(const [cx,cz,h,left,right] of summits){
    const dx=fold-cx
-   relief=Math.max(relief,h*(1-Math.hypot(dx/(dx<0?left:right),(z-cz)/63)))
+   const radius=Math.hypot(dx/(dx<0?left:right),(z-cz)/63)
+     +.056*noise(x*.082,z*.041)+.024*noise(x*.22,z*.09)
+   const mesa=1-T.MathUtils.smoothstep(radius,.36,.74)
+   relief=Math.max(relief,h*(.64*mesa+.36*Math.max(0,1-radius)))
   }
-  const summit=22+relief+24*spine**2+12*ribs+5*noise(fold*.21,z*.12)+2*noise(x*.42,z*.31)
+  // Fractures run down the face instead of breaking the skyline into cones.
+  const seam=Math.abs(noise(fold*.145,z*.018))
+  const summit=17+relief+9*noise(x*.024,z*.025)+7*spine**2+6*ribs**2-7*seam+2*noise(fold*.32,z*.07)
   const gully=Math.abs(noise(fold*.054,z*.027))
   const saddle=1-.55*Math.exp(-((x+29)**2)/740)
-  const y=base-9+rise*Math.max(16,summit*saddle-13*gully+5*noise(x*.33,z*.39))
+  const y=base-9+rise*Math.max(16,summit*saddle-5*gully+1.5*noise(x*.33,z*.39))
   p.setXYZ(i,x,y,z)
-  site.setXYZW(i,1,gully,.81+.19*noise(x*.08,z*.05),noise(x*.02,z*.02))
+  site.setXYZW(i,-1,gully,.67+.19*noise(x*.08,z*.05),0)
  }
  ridge.computeVertexNormals()
+ // Break up the treeline only on ledges that can support a canopy.
+ const normals=ridge.attributes.normal
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i),z=p.getZ(i)
+  const cover=T.MathUtils.smoothstep(normals.getY(i),.32,.76)*T.MathUtils.smoothstep(p.getY(i)-base,12,34)
+  const crown=cover*(1.2+.72*noise(x*.38,z*.4)+.32*noise(x*.83,z*.78))
+  p.setY(i,p.getY(i)+crown)
+  site.setW(i,cover)
+ }
+ ridge.computeVertexNormals()
+ // Bake local shelter at two scales. Opposite samples cancel a planar slope.
+ const stride=ridge.parameters.widthSegments+1
+ for(const step of [2,7]){
+  const dz=step*stride
+  for(let i=dz;i<p.count-dz;i++){
+   if(i%stride<step||i%stride>=stride-step)continue
+   const x=p.getY(i-step)+p.getY(i+step)-2*p.getY(i)
+   const z=p.getY(i-dz)+p.getY(i+dz)-2*p.getY(i)
+   const shelter=Math.max(0,x)/(step*480/(stride-1))+Math.max(0,z)/(step*154/ridge.parameters.heightSegments)
+   site.setZ(i,site.getZ(i)*(1-.36*shelter/(1+shelter)))
+  }
+ }
  const peaks=new T.Mesh(ridge,alpine)
  peaks.name='peaks'
  group.add(peaks)
  // Keep glazing and storeys at human scale across the three building depths.
  function facade(floors){
   const canvas=document.createElement('canvas')
-  canvas.width=256;canvas.height=64*floors
+  canvas.width=768;canvas.height=192*floors
   const c=canvas.getContext('2d'),lights=rand(901+floors)
+  c.scale(3,3)
   c.fillStyle='#a59785';c.fillRect(0,0,256,canvas.height)
   for(let j=0;j<floors;j++)for(let i=0;i<6;i++){
    const x=42*i+4,y=j*64+6
    const sky=c.createLinearGradient(0,y,0,y+49)
    sky.addColorStop(0,'#93a8b1');sky.addColorStop(1,'#364756')
-   c.fillStyle=lights()<.12?'#ffcd8b':sky
+   c.fillStyle=lights()<.045?'#ffcd8b':sky
    c.fillRect(x,y,38,49)
    c.fillStyle='#202932';c.fillRect(x,y,38,7);c.fillRect(x+18,y,2,49)
    c.fillStyle='#d9d1bd';c.fillRect(x,y+7,38,lights()**4*31)
+   c.fillStyle='rgba(12,23,28,.32)';c.fillRect(x,y+7,38,4);c.fillRect(x,y+7,3,42)
+   c.fillStyle='rgba(255,245,212,.45)';c.fillRect(x+20,y+7,1,42)
    c.fillStyle='#303237';c.fillRect(x-4,y+49,43,5)
   }
   const map=new T.CanvasTexture(canvas)
+  map.anisotropy=low?2:8
   map.colorSpace=T.SRGBColorSpace
   return new T.MeshStandardMaterial({map,metalness:.14,roughness:.28})
  }
@@ -93,7 +124,7 @@ export function harbor(group,alpine,low,atlas){
   batch.count=0
   return batch
  })
- const trim=new T.InstancedMesh(cube,stone,3200)
+ const trim=new T.InstancedMesh(cube,stone,3800)
  const lamps=new T.InstancedMesh(cube,new T.MeshBasicMaterial({color:0xffd29a}),160)
  const timber=new T.MeshStandardMaterial({roughness:.69})
  timber.onBeforeCompile=shader=>{
@@ -221,6 +252,12 @@ export function harbor(group,alpine,low,atlas){
   block(blocks[h<13?0:h<24?1:2],x,h/2+2,z,w,h,11,[0xd9e2df,0xffefe2,0xbabfc7][i%3])
   block(trim,x,h+2,z,w+.6,.55,11.6,0xd5d0c6)
   block(trim,x+1,h+3,z,w*.54,2.2,6,0x918c81)
+  if(h>=13){
+   const floors=h<24?6:10
+   for(let j=1;j<floors;j++)block(trim,x,2+h*j/floors,z,w+.31,.13,11.38,0x87867c)
+   for(let j=-2;j<=2;j++)block(trim,x+j*w/6,2+h/2,z-5.55,.11,h,.26,0x625d54)
+   for(let j=0;j<3;j++)block(trim,x-w*.31,h+2.62,z-2+j*2,1.5,.85,1.4,0x676966)
+  }
   if(i%3===0){
    for(const side of [-1,1])block(trim,x+side*w*.45,h*.5+2,z-5.56,.32,h,.5,0xede2ca)
   }

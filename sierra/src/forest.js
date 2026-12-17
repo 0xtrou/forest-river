@@ -208,7 +208,7 @@ class Patch {
 
   // Black cottonwoods, aspen and alder on damp terraces. Lobes of a
   // crown grow up its trunk in an irregular spiral, not coplanar pairs.
-  broadleaf(x,y,z,h,w,tint,rng,side,low,alder,thin=false){
+  broadleaf(x,y,z,h,w,tint,rng,side,low,alder,thin=false,vines=false){
     const phase=2*PI*rng(), sw=sin(phase)
     const bark=alder?[1.06,1.28,1.29]:[1.79,2.41,2.98]
     const bendX=h*(-side*.061+.086*sw), bendZ=h*(rng()-.5)*.23
@@ -238,6 +238,11 @@ class Patch {
       // Generate the same canopy on both tiers. Skip small branches
       // after sampling so the next tree keeps its location and lean.
       if(low&&(thin?j%4!==0:j%3===1))continue
+      if(vines&&j%5===0){
+        const drop=ey*.68
+        this.stem([[ex,ey,ez,.039],[ex+.12,ey-drop*.45,ez-.08,.031],
+          [ex-.08,ey-drop*.82,ez,.023],[ex,ey-drop,ez+.09,.009]],[.63,.94,.42])
+      }
       if(!thin)this.stem([[sx,sy,sz,r*.44],[ex,ey,ez,r*.093]],bark)
       this.spray(ex,ey,ez,span,height,a,reach,roll,alder?17:16,tint,light,!low)
     }
@@ -459,12 +464,19 @@ class Patch {
 export function riverTree(kind){
   const patch=new Patch(()=>{},()=>{})
   const rng=rand(97+kind)
-  if(kind===0)patch.pine(0,0,0,10,[1,.98,.94],rng,true)
+  if(kind===0)patch.broadleaf(0,0,0,10,10,[.89,1,.66],rng,1,true,true,true)
   else if(kind===3)patch.willow(0,0,0,10,[.86,1,.74],rng,1,true,0)
   else if(kind===4){
     for(let i=0;i<5;i++)patch.tuft(rng()-.5,0,rng()-.5,9,5+5*rng(),i*1.26,i===0?13:11,[.91,1,.8],1,()=>0)
   }
-  else patch.broadleaf(0,0,0,10,kind===1?6:13,[.86,.96,.77],rng,1,true,true)
+  else patch.broadleaf(0,0,0,10,kind===1?10:15,[.86,.96,.77],rng,1,true,true,false,kind===1)
+  if(kind===1||kind===3){
+    for(let i=0;i<5;i++){
+      const a=i*1.257,r=1+rng()
+      patch.stem([[0,1.55,0,.18],[cos(a)*.53,.48,sin(a)*.53,.16],
+       [cos(a)*r,-.48,sin(a)*r,.08]],[.91,.85,.62])
+    }
+  }
   return patch.geometry().scale(.1,.1,.1)
 }
 

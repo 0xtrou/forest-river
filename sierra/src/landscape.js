@@ -633,7 +633,21 @@ const summitShader = /*glsl*/`
   base = mix(base,vec3(.031,.056,.037)*(.63+.71*seams.g),.84*mantle);
   float line = smoothstep(40.,123.,vLandPos.y+vSite.w*21.);
   float snow = smoothstep(.95,1.18,up.y+.25*line+.15*vSite.y+.77*(strata-.28));
-  snow *= line * vSite.x;
+  // Negative snow capacity marks the tropical mesas along the river.
+  vec3 detail=p;
+  if(vSite.x<0.){
+    detail=vLandPos*vec3(.042,.016,.042)+.036*seams.rgb;
+    detail.xz+=.004*vLandPos.y;
+    vec3 jointFace=tri(joint,detail,w,.18);
+    float fissure=smoothstep(.09,.48,gray(jointFace));
+    base*=.46+1.14*fissure;
+    float cover=smoothstep(.13,.57,up.y+.76*(seams.g-.5)-.18*vSite.y+.37*(1.-fissure));
+    float ledge=smoothstep(.17,.63,up.y+.27*(ribs.g-.5));
+    cover=max(cover,vSite.w);
+    cover=max(cover,ledge*(1.-smoothstep(44.,92.,vLandPos.y)));
+    base=mix(base*vec3(.68,.53,.39),vec3(.042,.104,.028)*(.31+seams.r+.32*fissure),cover);
+  }
+  snow *= line * max(0.,vSite.x);
   if(rainState.x>0.) {
     float washout = rainState.x*(1.-snow)*(.18+.25*(1.-rock)+.18*ribs.b);
     base *= 1.-washout;
@@ -643,7 +657,7 @@ const summitShader = /*glsl*/`
   diffuseColor.rgb = mix(base,vec3(.82,.92,1.1),snow)*vSite.z;
   totalEmissiveRadiance+=base*vec3(.036,.071,.106)*vSite.z;
   #ifndef LIGHT_TERRAIN
-    micro = relief(jointN,p,w,1.)*1.94*(1.-snow);
+    micro = relief(jointN,detail,w,vSite.x<0.?.18:1.)*1.94*(1.-snow);
   #endif
 `;
 
@@ -857,6 +871,7 @@ function stratifiedMaterial(maps, kind, low) {
           // over the exposed granite. Keep the distant pass cool.
           float faceAir=spread*(1.-.75*divide);
           path*=1.+.39*faceAir;
+          if(vSite.x<0.)path*=1.-air*(.14+.17*altitude);
           float haze=1.-exp(-path*path);
           vec3 tone=mix(vec3(.89,.97,1.04),vec3(1.),overlook)+spread*vec3(.22,.135,.052)
             +faceAir*altitude*vec3(.76,.6,.42);

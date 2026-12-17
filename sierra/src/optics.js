@@ -326,7 +326,8 @@ export const opticsGLSL = /* glsl */`
     // isolated flashes. Their orientation follows the wave clock in
     // world space. The position of the reflection follows the half-vector.
     float flashes=0.;
-    float activity=lake*min(1.,windForce)*(1.-smoothstep(.06,.41,rough));
+    // The moving river already resolves ripples in its mirror normal.
+    float activity=motor?0.:lake*min(1.,windForce)*(1.-smoothstep(.06,.41,rough));
     float blend=activity*spread;
     // The water vertices carry the lake range through camera turns.
     float sunRange=vClip.w;
@@ -406,10 +407,10 @@ export const opticsGLSL = /* glsl */`
     // The narrow valley occludes most of the broad sky arc used on the open lake.
     if(motor){
       // A river bend can hide the solar arc even while small ripples face it.
-      float facing=smoothstep(.94,.998,dot(reflect(-V,vPlane),sunDir));
+      float facing=smoothstep(.94,.998,ldotr);
       float beam=valleyBeam*smoothstep(.14,.87,vis)*smoothstep(.0,.09,sunDir.y);
       penumbra*=.19*beam*facing*vSunBeam;
-      disk*=.64*beam*mix(.035,1.,facing);
+      disk*=.56*beam*facing;
     }
     return warmth*(disk*vSunBeam+haze*penumbra)*dist*(1.-.987*climate.y);
   }
