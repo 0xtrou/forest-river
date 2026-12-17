@@ -21,3 +21,19 @@ for(const [name,station] of [['Kraken',269],['River dragon',514],['River guardia
   assert.equal(model.visible,false)
  })
 }
+
+test('animals roam inside their clearing and pause with the world clock',()=>{
+ const group=new T.Group()
+ const update=landmarks(group,{},anchor,shore,()=>[52,112,345],47)
+ const bear=group.getObjectByName('Brown bear')
+ const zs=new Set()
+ for(let i=0;i<300;i++){
+  update(5,i/10)
+  assert.ok(Math.abs(bear.position.z-anchor-47)<=6.001)
+  zs.add(bear.position.z)
+ }
+ assert.ok(zs.size>20)
+ const pos=bear.position.clone()
+ update(5,29.9)
+ assert.deepEqual(bear.position,pos)
+})

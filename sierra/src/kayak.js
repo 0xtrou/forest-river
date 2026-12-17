@@ -793,7 +793,7 @@ export function createGame(ctx,input) {
     const px=x+(api.lake?vx:clamp(vx,-6,6))*ahead;
     const oldZ=previousZ-(api.distance-previousDistance);
     const pz=z+(dt?(z-oldZ)/dt*ahead:0);
-    const a=api.launch?1.43:.93, b=api.launch?.71:.46, r=api.launch?.69:.34;
+    const a=api.launch?2.43:.93, b=api.launch?1.18:.46, r=api.launch?1.02:.34;
     const bow=surface(px+a*s,pz+a*c,lead), stern=surface(px-a*s,pz-a*c,lead);
     const port=surface(px+r*c,pz-r*s,lead), starboard=surface(px-r*c,pz+r*s,lead);
     const fore=surface(px+b*s,pz+b*c,lead), aft=surface(px-b*s,pz-b*c,lead);
@@ -821,9 +821,9 @@ export function createGame(ctx,input) {
       const roll=clamp(.78*waveRoll-.024*turn*speed,-.2,.2);
       boat.rotation.x=ride.pitch(boat.rotation.x,trim,dt);
       boat.rotation.z=ride.roll(boat.rotation.z,roll,dt);
-      boat.position.set(x,datum+heave+.049*plane+.023*smooth(2,6,speed),z);
-      api.planingLift=boat.position.y-datum-heave;
-      launch.animate(steer,turn,speed,api.elapsed);
+      boat.position.set(x,datum+heave+.10+.049*plane+.023*smooth(2,6,speed),z);
+      api.planingLift=boat.position.y-datum-heave-.10;
+      launch.animate(steer,turn,speed,api.elapsed,dt,surface);
     } else {
       const roll=clamp(waveRoll+.113*steer+.017*Math.sin(phase),-.23,.23);
       boat.rotation.x=api.lake?ride.pitch(boat.rotation.x,pitch,dt)

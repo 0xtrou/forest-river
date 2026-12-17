@@ -23,7 +23,7 @@ let stage,error,progress=0,paused=false,sound=false
 const names={cove:'Vịnh',cruise:'Ca nô',kayak:'Kayak',inlet:'Ghềnh',lake:'Hồ',drain:'Xả hồ',race:'Thuyền giấy'}
 function render(){
  root.render(<>
-  {!stage?<Card className="loading" role="status">{error||'Sierra Water · '+Math.round(progress*100)+'%'}
+  {!stage?<Card className="loading" role="status"><img src={new URL("./logo.webp",import.meta.url).href} alt="Forest River" style={{width:"65%",margin:"auto",display:"block"}}/>{error||'Đang tải · '+Math.round(progress*100)+'%'}
    {error&&<Button onClick={()=>location.reload()}>Thử lại</Button>}</Card>:<Controls/>}
 
  </>)

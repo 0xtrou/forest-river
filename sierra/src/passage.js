@@ -78,7 +78,25 @@ export function passage(ctx){
   vertices.setXYZ(i,x*radius,y*radius*.72,z*radius)
  }
  rock.computeVertexNormals()
- const offsets=[-Infinity,-8,-3,-1,0,.4,1,2,4,6,9,12,15,18,22,27,34,42,52,64,80]
+ const rows=[-Infinity,-8,-3,-1,0,.4,1,2,4,6,9,12,15,18,22,27,34,42,52,64,80]
+ const offsets=rows.flatMap((r,i)=>i<9?[r]:[(rows[i-1]+r)/2,r])
+ const seed=ctx.seed??Math.floor(Math.random()*2147483647)
+ const sites=new Map()
+ function habitat(cycle){
+  if(!sites.has(cycle)){
+   if(sites.size>5)sites.clear()
+   const rng=rand(seed+cycle*7919)
+   const slots=[22+rng()*44,101+rng()*53,302+rng()*63].sort((a,b)=>a-b)
+   for(let i=2;i>0;i--){
+    const j=Math.floor(rng()*(i+1))
+    ;[slots[i],slots[j]]=[slots[j],slots[i]]
+   }
+   sites.set(cycle,slots)
+  }
+  return sites.get(cycle)
+ }
+ const clearing=d=>habitat(Math.floor(d/960)).some(site=>Math.abs(d-960*Math.floor(d/960)-site)<9)
+
  function tile(){
   const root=new T.Group()
   group.add(root)
@@ -102,7 +120,10 @@ export function passage(ctx){
    if(r<0)return Math.max(-7,.67*r)
    const crag=1-Math.abs(noise(d*.064+side,r*.09))
    const outcrop=T.MathUtils.smoothstep(r,3,24)*(5*crag**3+1.6*noise(d*.25,r*.29))
-   const rise=outcrop+r*(.21+.09*Math.sin(d*.14)+.12*noise(d*.12,r*.2))+
+   const ridge=1-Math.abs(noise(d*.026+side*31,r*.042))
+   const erosion=Math.abs(noise(d*.11+r*.04,side*17+r*.054))
+   const relief=T.MathUtils.smoothstep(r,9,60)*(21*ridge**3-8*erosion+5*noise(d*.009,side*21))
+   const rise=relief+outcrop+r*(.21+.09*Math.sin(d*.14)+.12*noise(d*.12,r*.2))+
     Math.max(0,r-9)*(.42+.31*Math.sin(.031*d+side)+.16*noise(d*.048,r*.05))
    const slope=Math.max(T.MathUtils.smoothstep(quayDistance(d,side),76,103),T.MathUtils.smoothstep(r,48,80))
    return T.MathUtils.lerp(.014*r,rise,slope)
@@ -134,7 +155,7 @@ export function passage(ctx){
   plant(chunk,start,side,surface,shore,d=>{
    const station=((d%960)+960)%960
    return quay(d)||Math.abs(station-(side===1?423:204))<12||
-    (side<0&&[68,139,351].some(site=>Math.abs(station-site)<6))
+    (side<0&&clearing(d))
   },ridgeCover)
   position.needsUpdate=uv.needsUpdate=colors.needsUpdate=true
   geo.computeVertexNormals();geo.computeBoundingSphere()
@@ -147,7 +168,7 @@ export function passage(ctx){
     const d=start+random()*80,r=grass?.08+random()**2*2:willow?3.8+random()*4:batch===trees[0]?6+random()*68:shrub?.85+random()**2*6:isTree?1.1+random()**1.3*59:random()**2*9-.75
     const station=((d%960)+960)%960
     const shrine=Math.abs(station-(side===1?423:204))<9
-    const glade=side<0&&[68,139,351].some(site=>Math.abs(station-site)<5)
+    const glade=side<0&&clearing(d)
     const cleared=quay(d)&&r<51||shrine&&r<11||glade&&r<4
     const grove=noise(d*.052+side*37,r*.091+side*12)
     const h=grass?.29+random()*.78:willow?5+random()*4:shrub?.32+random()*1.29:isTree?(3+random()*12)*(.78+.27*noise(d*.06,r*.1)+.32*Math.min(1,r/14)):.13+random()**3*(.9+2.2*noise(d*.07,side)**2)
@@ -195,9 +216,9 @@ export function passage(ctx){
  const peaks=ctx.landscape.group.getObjectByName('peaks').clone()
  peaks.position.z=115
  group.add(...cities,peaks)
- const birds=mallards(group,ctx,anchor,shore)
- const fish=troutRuns(group,ctx,anchor,shore)
- const encounters=landmarks(group,ctx,anchor,shore)
+ const birds=mallards(group,ctx,anchor,shore,seed)
+ const fish=troutRuns(group,ctx,anchor,shore,seed)
+ const encounters=landmarks(group,ctx,anchor,shore,habitat,seed)
  group.traverse(mesh=>{
   if(mesh.isMesh)mesh.castShadow=mesh.receiveShadow=true
  })

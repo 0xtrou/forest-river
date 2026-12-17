@@ -405,8 +405,11 @@ export const opticsGLSL = /* glsl */`
     }
     // The narrow valley occludes most of the broad sky arc used on the open lake.
     if(motor){
-      penumbra*=.36*mix(.15,1.,vis);
-      disk*=.78*smoothstep(.12,.72,vis);
+      // A river bend can hide the solar arc even while small ripples face it.
+      float facing=smoothstep(.94,.998,dot(reflect(-V,vPlane),sunDir));
+      float beam=valleyBeam*smoothstep(.14,.87,vis)*smoothstep(.0,.09,sunDir.y);
+      penumbra*=.19*beam*facing*vSunBeam;
+      disk*=.64*beam*mix(.035,1.,facing);
     }
     return warmth*(disk*vSunBeam+haze*penumbra)*dist*(1.-.987*climate.y);
   }

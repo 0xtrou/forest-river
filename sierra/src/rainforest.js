@@ -63,7 +63,7 @@ export function rainforest(ctx){
   for(const {id,height,offset} of stand(start/80,side,urls.length)){
    const random=rand(start+side*37+id*117)
    const poses=[]
-   const count=height>=3&&height<10?8:5
+   const count=height>=3&&height<10?10:6
    for(let j=0;j<count;j++){
     const z=80*(j+random())/count,d=start+z
     let r=offset+random()*4

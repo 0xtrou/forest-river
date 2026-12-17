@@ -1,9 +1,9 @@
 import {poseShadow,creature} from './tripo.js'
 import * as T from 'three'
-import {level} from './world.js'
+import {level,noise} from './world.js'
 
 // Keep the flock anchored to a stretch of bank as the water window moves.
-export function mallards(group,ctx,anchor,shore){
+export function mallards(group,ctx,anchor,shore,seed=0){
  const ducks=new T.InstancedMesh(new T.BufferGeometry(),new T.MeshStandardMaterial(),5)
  ducks.name='Mallards'
  group.add(ducks)
@@ -34,8 +34,8 @@ export function mallards(group,ctx,anchor,shore){
   const n=Math.floor((d+70)/240)
   if(reach!==n||time<last||d===0)takeoff=null
   reach=n
-  const side=n%2?1:-1
-  const station=n*240+43
+  const side=noise(n,seed%251)>0?1:-1
+  const station=n*240+43+32*noise(n,seed%239+5)
   const boat=ctx.game?.boat
   const dx=shore(station,side)-side*3.5-(boat?.position.x??0)
   const dz=station-d-2
@@ -70,7 +70,7 @@ export function mallards(group,ctx,anchor,shore){
  }
 }
 
-export function troutRuns(group,ctx,anchor,shore){
+export function troutRuns(group,ctx,anchor,shore,seed=0){
  if(!ctx.aquatic)return ()=>{}
  function schoolMesh(species,count){
   const mesh=new T.InstancedMesh(new T.BufferGeometry(),new T.MeshStandardMaterial(),count)
@@ -95,8 +95,9 @@ export function troutRuns(group,ctx,anchor,shore){
   const boat=ctx.game?.boat.position
   for(let i=0;i<48;i++){
    const school=Math.floor(i/12)
-   const centre=school*21+13+84*Math.round((d+16-school*21-13)/84)
-   const side=school%2?1:-1
+   const reach=Math.round((d+16-school*21-13)/84)
+   const centre=school*21+13+84*reach+7*noise(reach,seed%233+school)
+   const side=noise(reach+17,seed%197+school)>0?1:-1
    const a=time*.61+school*2+i*.12
    const s=centre+3.7*Math.sin(a)+(i%12)*.31
    const z=anchor+s-d

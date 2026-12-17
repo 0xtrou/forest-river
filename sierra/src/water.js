@@ -613,6 +613,7 @@ const fragmentShader = shared + /* glsl */`
 
   ${rockWakeGLSL}
   ${breakingGLSL}
+  uniform float valleyBeam;
   float sunVisibility(float openWater) {
     #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
       DirectionalLightShadow light = directionalLightShadows[0];
@@ -1106,7 +1107,7 @@ const fragmentShader = shared + /* glsl */`
     }
     if (hullPose.x > 1.e4 || abs(vHull.x) > 2. || abs(vHull.y) > 3.5) return color;
     if(motor){
-      // Fit the Cascadia mesh at its 0.62 m draft. Occlusion
+      // Fit the Cascadia mesh at its 0.52 m draft. Occlusion
       // ends at the raised stem rather than extending ahead of the bow.
       float u=clamp(vHull.y/2.98,-1.,1.);
       float beam=u<0.?1.14-.12*u*u:1.14*(1.-pow(u,2.7));
@@ -1234,7 +1235,7 @@ const fragmentShader = shared + /* glsl */`
     #else
       const float softness=.89;
     #endif
-    float terrainLight=mix(sunVisibility(openWater),vLight,softness*openWater);
+    float terrainLight=mix(sunVisibility(openWater),vLight,motor?0.:softness*openWater);
     float visibility=terrainLight*boatSun();
     float light=visibility*vSunBeam;
     vec4 caps = mix(texture2D(atlas,aFine*.502 + swirls.rg * .075),
@@ -1683,7 +1684,7 @@ export function createWater(ctx,prepared=prepareSurface(ctx)) {
     deltaGrid: {value: new THREE.Vector2(1 / sim.grid.nx, 1 / sim.grid.nz)},
     poolVolume:{value:volume?.texture||null},
     channel: {value:field.channel}, flowTime:field.flowTime, wakeMask: {value: wakeTexture()},
-    climate:{value:new THREE.Vector4(0,0,1,0)}, motor:{value:false}, hullPose: {value: new THREE.Vector4(1e5,0,0,1)},
+    valleyBeam:{value:1}, climate:{value:new THREE.Vector4(0,0,1,0)}, motor:{value:false}, hullPose: {value: new THREE.Vector4(1e5,0,0,1)},
     fallPlane: {value: new THREE.Vector4(center(TOE),.5*(LIP+TOE),level(TOE),DROP)},
     clipPlanes: {value: new THREE.Vector2(camera.near, camera.far)},
     mirrorMatrix: {value: reflection.matrix}, reflection: {value: reflection.texture},
@@ -1815,6 +1816,7 @@ export function createWater(ctx,prepared=prepareSurface(ctx)) {
     uniforms.fallPlane.value.w=DROP+lip-pool;
     uniforms.discharge.value=flow;
     uniforms.sheetClock.value+=dt*(.88+flow*.12);
+    uniforms.valleyBeam.value=Math.exp(-1.3*Math.max(0,(params.haze??1)-1));
     uniforms.climate.value.set(params.warm??0,params.storm??0,params.clarity??1,params.polar?1:0);
     rain.update(dt,time);
     stones.update(dt);
