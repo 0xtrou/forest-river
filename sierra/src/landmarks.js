@@ -48,13 +48,18 @@ export function landmarks(group,ctx,anchor,shore){
   [68,-1,animal(ctx,'Brown bear','bear',2.36,-PI/2,breathe)],
   [139,-1,animal(ctx,'Python','python',4,-PI/2,slither)],
   [204,-1,statue(false,ctx)],
-  [269,1,animal(ctx,'Kraken','kraken',14,-PI/2,curl)],
+  [269,1,animal(ctx,'Kraken','kraken',21,-PI/2,curl)],
   [351,-1,animal(ctx,'White hart','hart',3,-PI/2,breathe)],
   [423,1,statue(true,ctx)],
-  [514,1,animal(ctx,'River dragon','dragon',14,0,swim)]
+  [514,1,animal(ctx,'River dragon','dragon',23,0,swim)],
+  [788,-1,animal(ctx,'River guardian','river-guardian',19,-PI/2,`
+    float tail=1.-smoothstep(-8.,1.,position.z);
+    transformed.x+=1.4*tail*sin(riverTime*1.9+position.z*.72);
+    transformed.y+=.09*sin(riverTime*1.7+position.z*.3);
+  `)]
  ]
  for(const [,,model] of entries)group.add(model.group)
- let lastPulse=-1
+
  return (d,time)=>{
   for(const [offset,side,model] of entries){
    const s=offset+960*Math.round((d-offset)/960),gap=s-d
@@ -62,7 +67,7 @@ export function landmarks(group,ctx,anchor,shore){
    root.visible=gap>=-65&&gap<=165
    if(!root.visible)continue
    const statue=offset===204||offset===423
-   const inset=statue?4:offset===269?-8:offset===514?-6:.45
+   const inset=statue?4:offset===269?-8:offset===514?-7:offset===788?-8:.45
    const x=shore(s,side)+side*inset,z=anchor+gap
    root.position.set(x,level(anchor)+(statue?.26:inset>0?.085:0),z)
    if(offset===68||offset===351)root.scale.setScalar(offset===68?1.23:1.13)
@@ -74,22 +79,29 @@ export function landmarks(group,ctx,anchor,shore){
     const alert=1-T.MathUtils.smoothstep(Math.hypot(dx,gap),6,31)
     root.rotation.y+=alert*T.MathUtils.clamp(Math.atan2(sin(bearing),cos(bearing)),-.43,.43)
    }
-   if(offset===514){
-    root.rotation.y=-2.72
-    root.position.y+=.32*sin(time)-1.24
-   }
-   if(offset===269){
-    const rise=(1-T.MathUtils.smoothstep(gap,23,52))*T.MathUtils.smoothstep(gap,6,15)
-    root.visible=rise>0
-    if(rise){
-     root.rotation.y=Math.atan2(-x,-gap)
-     root.position.y-=.83+(1-rise)*(model.size?.y??6)
-     const tick=Math.floor(time*6)
-     if(tick!==lastPulse){
-      lastPulse=tick
-      ctx.sim?.disturb(x+2*sin(tick),z+2*cos(tick),rise*.12,1.6)
-     }
-    }
+   if(offset!==269&&offset!==514&&offset!==788)continue
+   const guardian=offset===788,kraken=offset===269
+   const rise=(1-T.MathUtils.smoothstep(gap,25,56))*T.MathUtils.smoothstep(gap,6,15)
+   root.visible=rise>0
+   if(!root.visible)continue
+   const dx=(ctx.game?.boat.position.x??0)-x
+   const phase=time*(guardian?1.9:kraken?1.45:1.35)
+   const reach=guardian?4:kraken?6:3
+   root.rotation.y=kraken?Math.atan2(dx,-gap):guardian?2.85:-2.86
+   root.position.y+=.42*sin(phase)-(guardian?3.9:kraken?1.24:1.85)-(1-rise)*(model.size?.y??9)
+   const tick=Math.floor(time*6)
+   if(model.lastPulse===tick)continue
+   model.lastPulse=tick
+   const contactX=x-side*(reach+1.2*sin(phase))
+   const contactZ=z+reach*cos(phase)
+   const force=rise*(.08+.13*Math.abs(cos(phase)))
+   ctx.sim?.disturb(contactX,contactZ,force,2.2)
+   // Trigger the existing spray and sound together on a downward stroke.
+   const stroke=Math.floor((phase-PI)/ (2*PI))
+   if(rise>.5&&model.stroke!==stroke){
+    model.stroke=stroke
+    ctx.water?.splash(contactX,contactZ,1.65*rise)
+    ctx.water?.stir(contactX,contactZ)
    }
   }
  }

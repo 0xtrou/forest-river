@@ -1,3 +1,4 @@
+import {rainforest} from './rainforest.js'
 import {layoutDistrict} from './harbor.js'
 import {landmarks} from './landmarks.js'
 import {mallards,troutRuns} from './wildlife.js'
@@ -15,6 +16,11 @@ function quayDistance(d,side){
 export function shore(d,side){
  const blend=T.MathUtils.smoothstep(quayDistance(d,side),76,106)
  return T.MathUtils.lerp(side*31,middle(d)+side*span(d),blend)
+}
+// Broad belts of exposed rock alternate with sheltered forest on either bank.
+export function ridgeCover(d,r,side){
+ const belt=.68*Math.sin(d*.015+side*1.9)+.52*noise(d*.017,r*.033+side*9)
+ return T.MathUtils.smoothstep(belt,-.4,.38)
 }
 export function courseHeading(x,d,speed){
  const look=8+speed
@@ -86,6 +92,7 @@ export function passage(ctx){
   root.add(new T.Mesh(geo,terrain),...trees,rocks)
   return {root,geo,position,uv,colors,trees,rocks}
  }
+ const plant=rainforest(ctx)
  const tiles=Array.from({length:12},tile)
  function fill(chunk,start,side){
   const {geo,position,uv,colors,trees,rocks}=chunk
@@ -111,9 +118,24 @@ export function passage(ctx){
     position.setXYZ(k,edge+side*r,base+y,i)
     uv.setXY(k,d*.11,(edge+side*(r+y))*.13)
     color.setHex(r<0?0x887e64:r<2?0xd4bda2:r<15?0x95a678:0xb8b7ab)
+    if(r>15)color.multiplyScalar(.98-.39*ridgeCover(d,r,side)*T.MathUtils.smoothstep(r,15,40))
     colors.setXYZ(k++,color.r,color.g,color.b)
    }
   }
+  // Match the two triangles in each terrain cell, including coarse summit rows.
+  function surface(d,r){
+   const z=d-start,row=Math.floor(z),col=offsets.findIndex(x=>x>=r)
+   const x=(r-offsets[col-1])/(offsets[col]-offsets[col-1]),v=z-row
+   const n=offsets.length,i=row*n+col-1
+   const left=position.getY(i+n),right=position.getY(i+1)
+   return x+v<=1 ? position.getY(i)*(1-x-v)+right*x+left*v
+    : position.getY(i+n+1)*(x+v-1)+left*(1-x)+right*(1-v)
+  }
+  plant(chunk,start,side,surface,shore,d=>{
+   const station=((d%960)+960)%960
+   return quay(d)||Math.abs(station-(side===1?423:204))<12||
+    (side<0&&[68,139,351].some(site=>Math.abs(station-site)<6))
+  },ridgeCover)
   position.needsUpdate=uv.needsUpdate=colors.needsUpdate=true
   geo.computeVertexNormals();geo.computeBoundingSphere()
   for(const batch of [...trees,rocks]){
@@ -122,14 +144,14 @@ export function passage(ctx){
    // A recycled tile can have many more trees than the previous district.
    for(let i=0;i<batch.instanceMatrix.count;i++){
     const shrub=batch===trees[2],willow=batch===trees[3],grass=batch===trees[4]
-    const d=start+random()*80,r=grass?.08+random()**2*2:willow?3.8+random()*4:batch===trees[0]?6+random()*41:shrub?.85+random()**2*6:isTree?1.1+random()**1.3*47:random()**2*9-.75
+    const d=start+random()*80,r=grass?.08+random()**2*2:willow?3.8+random()*4:batch===trees[0]?6+random()*68:shrub?.85+random()**2*6:isTree?1.1+random()**1.3*59:random()**2*9-.75
     const station=((d%960)+960)%960
     const shrine=Math.abs(station-(side===1?423:204))<9
     const glade=side<0&&[68,139,351].some(site=>Math.abs(station-site)<5)
     const cleared=quay(d)&&r<51||shrine&&r<11||glade&&r<4
     const grove=noise(d*.052+side*37,r*.091+side*12)
     const h=grass?.29+random()*.78:willow?5+random()*4:shrub?.32+random()*1.29:isTree?(3+random()*12)*(.78+.27*noise(d*.06,r*.1)+.32*Math.min(1,r/14)):.13+random()**3*(.9+2.2*noise(d*.07,side)**2)
-    dummy.position.set(shore(d,side)+side*r,base+height(d,r)+(isTree?-.065*h:-.13*h),d-start)
+    dummy.position.set(shore(d,side)+side*r,surface(d,r)+(isTree?-.065*h:-.13*h),d-start)
     dummy.rotation.set(isTree?0:random(),willow?(side<0?Math.PI:0)+random()-.5:isTree?random()*6.28:random(),isTree?0:random())
     const width=h*(.86+.38*random())
     dummy.scale.set(isTree?width:h,h,isTree?width:h*.77)
@@ -137,8 +159,11 @@ export function passage(ctx){
     // Keep the random sequence stable across clearings. Moist hollows favour
     // shrubs and willows, with broken patches of conifers higher up.
     if(cleared)continue
-    const threshold=grass?-.34:shrub?-.12:willow?.12:r<7?.18:-.22
-    if(isTree&&grove<threshold)continue
+    const threshold=grass?-.34:shrub?-.12:willow?.12:r<7?.14:-.27
+    const upland=T.MathUtils.smoothstep(r,13,32)
+    const cover=ridgeCover(d,r,side)
+    if(isTree&&grove<threshold+upland*(1.3-2.03*cover))continue
+    if(isTree&&r>22&&Math.abs(height(d,r+1)-height(d,r-1))>3.5)continue
     dummy.updateMatrix()
     batch.setMatrixAt(visible,dummy.matrix)
     const warmth=isTree?.14*noise(d*.08,r*.23):0

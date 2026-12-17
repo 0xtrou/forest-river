@@ -184,7 +184,7 @@ export function createGame(ctx,input) {
   const seat=deckCamera(ctx);
   const kayak=buildBoat(ctx.sunDir);
   const dryBlade={x:0,y:0,z:0,side:0,wet:0,tip:new T.Vector3()};
-  let launch, boat=kayak.boat;
+  const launch=buildLaunch(ctx);let boat=kayak.boat;
   group.add(boat);
   const gates=course.map((entry,i)=>gate(group,entry,i,ctx));
   // The renderer normally owns this history. Standalone contact
@@ -218,7 +218,7 @@ export function createGame(ctx,input) {
   const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
   const api={group,distance:0,get boat(){return boat},get phase(){return phase||0},
     get speed(){return speed||0},get throttle(){return throttle||0},
-    get length(){return api.launch?4.1:2.76},get beam(){return api.launch?1.52:.684},
+    get length(){return api.launch?6.7:2.76},get beam(){return api.launch?2.45:.684},
     get blade(){return api.launch?dryBlade:kayak.blade},active:false,lake:false,launch:false,
     floatPair:null,bowImpact:0,planingLift:0,
     get deck(){return seat.active},
@@ -253,7 +253,6 @@ export function createGame(ctx,input) {
     seat.close(false);
     Object.assign(api,{active:true,moored:!!moor?.fixed,lake,submersed:false,diveTrack:null,launch:motor,finished:false,passed:0,hits:0,elapsed:0,progress:0,flash:'',flashAt:-1});
     api.planingLift=api.bowImpact=bowDepth=pilotTurn=trailAngle=0;
-    if(motor&&!launch)launch=buildLaunch(ctx.sunDir,ctx);
     group.remove(boat);
     boat=motor?launch.boat:kayak.boat;
     group.add(boat);
@@ -447,8 +446,8 @@ export function createGame(ctx,input) {
     // together. Keep its apparent width as the foreground opens up.
     const fittedChase=api.launch&&fitScale>0&&!ctx.tour?.active;
     const wide=fittedChase?landscape:0;
-    const tilt=(api.launch?.234+.038*landscape+.008*wide:.267)+viewElevation;
-    const motorBoom=(7.07+.082*speed)*(1-.12*landscape)-.762*wide;
+    const tilt=(api.launch?.28+.038*landscape+.008*wide:.267)+viewElevation;
+    const motorBoom=(10.6+.082*speed)*(1-.12*landscape)-.762*wide;
     // Critically damp the boom retraction and pitch target. A step in
     // dive intent should move the rig from rest without snapping the
     // horizon. The exact response also covers a reversal mid-crossing.
@@ -856,7 +855,7 @@ export function createGame(ctx,input) {
       // Across the wide lake the hydraulic cells span several metres.
       // Broaden the pulse to keep the crest sampled between cell centres.
       const footprint=api.lake?Math.max(.8,.021*width(z)):.8;
-      const trail=api.launch?2.08:1.17;
+      const trail=api.launch?3.35:1.17;
       const strength=(api.launch?.132:.092)*power*(fine?.14*5/hz:1);
       for(let tick=first;tick<=last;tick++){
         // A slow frame can cross several ticks. Place each source at

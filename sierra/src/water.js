@@ -1106,15 +1106,15 @@ const fragmentShader = shared + /* glsl */`
     }
     if (hullPose.x > 1.e4 || abs(vHull.x) > 2. || abs(vHull.y) > 3.5) return color;
     if(motor){
-      // Match the curved stations and transom in launch.js. Occlusion
+      // Fit the Cascadia mesh at its 0.62 m draft. Occlusion
       // ends at the raised stem rather than extending ahead of the bow.
-      float u=clamp(vHull.y/2.05,-1.,1.);
-      float beam=u<0.?.76-.096*u*u:.76*pow(max(.00001,1.-pow(u,2.1)),.79);
-      float fore=vHull.y-1.987;
-      float stern=-2.05+.154*vHull.x*vHull.x-vHull.y;
+      float u=clamp(vHull.y/2.98,-1.,1.);
+      float beam=u<0.?1.14-.12*u*u:1.14*(1.-pow(u,2.7));
+      float fore=vHull.y-2.98;
+      float stern=-2.68+.154*vHull.x*vHull.x-vHull.y;
       float gap=max(abs(vHull.x)-beam,max(fore,stern));
       float shadow=1.-smoothstep(-.12,.236,gap);
-      return color*mix(vec3(1.),vec3(.105,.148,.164),shadow);
+      return color*mix(vec3(1.),vec3(.27,.33,.36),shadow);
     }
     vec2 q = vHull * vec2(1.92,.71);
     float occlusion = 1. - smoothstep(.18,1.51,dot(q,q));

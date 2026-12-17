@@ -15,12 +15,12 @@ export const hullLightGLSL=/* glsl */`
     vec2 q=p*scale, ray=l*scale;
     float t=clamp(-dot(q,ray)/max(.001,dot(ray,ray)),0.,motor?.342:.158);
     vec2 deck=q+ray*t;
-    float span=motor?.771:.337;
+    float span=motor?1.17:.337;
     float soft=.078+.151*h;
     float d=length(deck);
     if(motor)d=mix(d,max(abs(deck.x),abs(deck.y)),.56*smoothstep(.0,.478,-deck.y));
     float shadow=1.-smoothstep(span-soft,span+soft,d);
-    vec2 seat=p+(motor?vec2(.274,.329):vec2(0.,.105));
+    vec2 seat=p+(motor?vec2(-.51,-.54):vec2(0.,.105));
     float y=clamp(-dot(seat,l)/max(.01,dot(l,l)),.19,motor?1.0:.89);
     float r=mix(.217,.125,smoothstep(.62,.87,y));
     // Short waves widen the penumbra under water. The thin head and
