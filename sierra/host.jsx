@@ -14,16 +14,17 @@ import './host.css'
 const files=import.meta.glob('./terrain/*.webp',{eager:true,query:'?url',import:'default'})
 globalThis.sierraMaps=Object.fromEntries(Object.entries(files).map(([path,url])=>[path.split('/').pop(),url]))
 const canvas=document.createElement('canvas'),hud=document.createElement('div')
+const guide=document.getElementById('guide')
 document.body.replaceChildren(canvas,hud)
 document.documentElement.dataset.material='glass'
 document.documentElement.dataset.theme='dark'
-document.title='Forest River'
 const root=createRoot(hud)
 let stage,error,progress=0,paused=false,sound=false
 const names={cove:'Vịnh',cruise:'Ca nô',kayak:'Kayak',inlet:'Ghềnh',lake:'Hồ',drain:'Xả hồ',race:'Thuyền giấy'}
 function render(){
  root.render(<>
-  {!stage?<Card className="loading" role="status"><img src={new URL("./logo.webp",import.meta.url).href} alt="Forest River" style={{width:"65%",margin:"auto",display:"block"}}/>{error||'Đang tải · '+Math.round(progress*100)+'%'}
+  {!stage?<Card className="loading" role="status"><img src={import.meta.env.BASE_URL+'logo.webp'} alt="Forest River" style={{width:"65%",margin:"auto",display:"block"}}/>{error||'Đang tải · '+Math.round(progress*100)+'%'}
+   {error&&<div ref={node=>{if(node)node.append(guide)}}/>}
    {error&&<Button onClick={()=>location.reload()}>Thử lại</Button>}</Card>:<Controls/>}
 
  </>)
@@ -74,7 +75,7 @@ function Controls(){
     <Button size="sm" variant="secondary" data-travel="" onClick={()=>change(stage.scene)}>Đặt lại</Button>
    </div>
    {stage.scene==='drain'&&<div className="setting">Mực nước<Slider aria-label="Mực nước" defaultValue={[story.fullness*100]} onValueChange={([v])=>{story.setLevel(v/100);if(!paused)pause()}}/></div>}
-   <a href="./">‹ Atelier</a>
+   <details><summary>Giới thiệu và cách chơi</summary><div ref={node=>{if(node)node.append(guide)}}/></details>
   </>} weather={<>
    <div className="controls-row">{['morning','noon','dusk'].map((light,i)=><Button key={light} size="sm" variant={params.weather===light?'default':'secondary'} onClick={()=>{stage.set({light});render()}}>{['Sáng','Trưa','Chiều'][i]}</Button>)}</div>
    <div className="choices" role="group" aria-label="Thời tiết Thái Bình Dương">
@@ -112,7 +113,7 @@ function frame(now){
 }
 function fail(e){
  console.error(e)
- error='Không thể chạy Sierra Water trên WebGL hiện tại.'
+ error='Forest River cần trình duyệt hỗ trợ WebGL 2.'
  stage?.dispose()
  stage=null
  render()

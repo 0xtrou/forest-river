@@ -1,7 +1,49 @@
 <!doctype html>
 <html lang="vi">
+<head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Forest River</title>
+<title>Forest River – Lái ca nô khám phá sông và rừng 3D</title>
+<meta name="description" content="Lái ca nô qua rừng nhiệt đới, ghé phố ven sông và gặp động vật trong Forest River. Chơi miễn phí trên trình duyệt, đổi góc lái và thời tiết ngay trong game.">
+<meta name="theme-color" content="#103930">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="https://opensource.solo.engineer/forest-river">
+<link rel="icon" type="image/png" sizes="48x48" href="/icon-48.png">
+<link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="/icon-180.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="alternate" type="text/plain" href="%BASE_URL%llms.txt" title="Thông tin Forest River">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="vi_VN">
+<meta property="og:site_name" content="Solo Engineer">
+<meta property="og:url" content="https://opensource.solo.engineer/forest-river">
+<meta property="og:title" content="Forest River – Khám phá dòng sông bằng ca nô">
+<meta property="og:description" content="Từ buồng lái, ngắm rừng nhiệt đới và phố ven sông trong nắng sớm, sương mù hoặc mưa dông. Chơi miễn phí trên trình duyệt.">
+<meta property="og:image" content="https://opensource.solo.engineer/forest-river/forest-river-share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:alt" content="Logo Forest River trên khung cảnh phố ven sông, rừng và núi đá trong game">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Forest River – Lái ca nô khám phá sông và rừng 3D">
+<meta name="twitter:description" content="Khám phá rừng nhiệt đới và phố ven sông trong game 3D miễn phí trên trình duyệt.">
+<meta name="twitter:image" content="https://opensource.solo.engineer/forest-river/forest-river-share.jpg">
+<meta name="twitter:image:alt" content="Logo Forest River trên khung cảnh phố ven sông, rừng và núi đá trong game">
+<script type="application/ld+json">
+{
+ "@context":"https://schema.org",
+ "@type":"VideoGame",
+ "name":"Forest River",
+ "url":"https://opensource.solo.engineer/forest-river",
+ "description":"Trò chơi lái ca nô 3D trên trình duyệt với rừng nhiệt đới, phố ven sông, động vật và thời tiết có thể điều chỉnh.",
+ "image":"https://opensource.solo.engineer/forest-river/forest-river-share.jpg",
+ "inLanguage":"vi",
+ "gamePlatform":"Web browser with WebGL 2",
+ "isAccessibleForFree":true,
+ "genre":"Mô phỏng lái ca nô",
+ "isBasedOn":"https://patch.gg/rehan/sierra-water",
+ "subjectOf":{"@type":"SoftwareSourceCode","codeRepository":"https://github.com/0xtrou/forest-river","license":"https://opensource.org/license/mit"}
+}
+</script>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#142126;color:#fff5de;font:14px "Goozz Sans Text",sans-serif;overflow:hidden}
 canvas{display:block;touch-action:none}header,footer{position:fixed;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding:22px 4vw;pointer-events:none;background:linear-gradient(#09131899,transparent)}
@@ -14,5 +56,22 @@ button:not(.gz-button,.gz-tabs__trigger){cursor:pointer;min-height:44px}button:n
 svg{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
 [hidden]{display:none}input{position:absolute;width:1px;opacity:0}
 @media(max-width:560px){button{font-size:12px;padding:9px 12px}small{letter-spacing:1px}}
+#guide{line-height:1.55}#guide h1{font-size:1.3rem;margin:0}#guide a{color:inherit}
+body>#guide{max-width:540px;margin:auto;padding:5vh 24px;max-height:100dvh;overflow:auto}
+body>#guide img{display:block;margin:auto;width:min(60%,220px)}
+#controls #guide img{display:none}
+#controls summary{cursor:pointer}
 </style>
-<link rel="canonical" href="https://opensource.solo.engineer/forest-river"><script type="module" src="/sierra/host.jsx"></script></html>
+</head>
+<body>
+<article id="guide">
+ <img src="/logo.webp" width="400" style="height:auto;max-width:100%" alt="">
+ <h1>Forest River</h1>
+ <p>Forest River là trò chơi lái ca nô 3D miễn phí trên trình duyệt. Theo dòng sông qua rừng nhiệt đới và phố ven bờ, bạn có thể gặp hươu, gấu hoặc thủy quái Kraken.</p>
+ <p>Dùng W và S để tăng giảm ga, A và D để lái. Kéo để nhìn quanh, nhấn C để đổi góc nhìn và phím cách để tạm dừng. Trên màn hình cảm ứng, dùng các nút ở cạnh dưới.</p>
+ <p>Mở Điều khiển → Môi trường để chọn thời điểm trong ngày và thử sương biển, mưa dông hoặc tuyết. Game cần JavaScript và WebGL 2.</p>
+ <a href="https://github.com/0xtrou/forest-river">Mã nguồn trên GitHub</a> · Phát triển từ <a href="https://patch.gg/rehan/sierra-water">Sierra Water của Rehan</a>.
+</article>
+<script type="module" src="/sierra/host.jsx"></script>
+</body>
+</html>

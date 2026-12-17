@@ -46,7 +46,7 @@ export function controls(canvas,stage,cast,pause,view){
   if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||e.target.closest?.('[role="slider"]'))return
   if(e.code==='KeyH')document.body.classList.toggle('clean')
   if(e.code==='KeyC')view()
-  if(e.code==='Space'&&!e.target.closest?.('button,a')){e.preventDefault();pause()}
+  if(e.code==='Space'&&!e.target.closest?.('button,a,summary')){e.preventDefault();pause()}
   if(stage.scene==='cove'&&['KeyW','ArrowUp'].includes(e.code))cast()
   if(stage.scene==='race'&&['KeyA','ArrowLeft','KeyD','ArrowRight'].includes(e.code))
    stage.story.nudge(['KeyA','ArrowLeft'].includes(e.code)?-1:1)

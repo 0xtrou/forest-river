@@ -1,0 +1,11 @@
+# Forest River
+
+> Forest River là trò chơi lái ca nô 3D mã nguồn mở, chơi miễn phí trên trình duyệt hỗ trợ JavaScript và WebGL 2. Giao diện tiếng Việt.
+
+Người chơi khám phá rừng nhiệt đới, phố ven sông và động vật. Có thể đổi góc nhìn, thời điểm trong ngày và thời tiết. W/S điều chỉnh ga, A/D điều hướng, C đổi góc nhìn và phím cách tạm dừng.
+
+## Liên kết
+
+- [Chơi Forest River](https://opensource.solo.engineer/forest-river)
+- [Mã nguồn và hướng dẫn chạy](https://github.com/0xtrou/forest-river): Giấy phép MIT áp dụng cho mã nguồn. Xem README để biết điều kiện sử dụng tài sản.
+- [Sierra Water của Rehan](https://patch.gg/rehan/sierra-water): Dự án gốc.
