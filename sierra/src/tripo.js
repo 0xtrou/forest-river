@@ -55,3 +55,11 @@ export function creature(ctx,name,length,yaw,deform,ready){
   ready(geometry,material,clock,size)
  })
 }
+
+// The sun renders a separate depth pass. Reuse the same pose and clock.
+export function poseShadow(mesh){
+ const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking})
+ depth.onBeforeCompile=mesh.material.onBeforeCompile
+ depth.customProgramCacheKey=mesh.material.customProgramCacheKey
+ mesh.customDepthMaterial=depth
+}

@@ -1,4 +1,4 @@
-import {creature} from './tripo.js'
+import {poseShadow,creature} from './tripo.js'
 import * as T from 'three'
 import {level} from './world.js'
 
@@ -26,6 +26,7 @@ export function mallards(group,ctx,anchor,shore){
   }
   ducks.geometry=geometry
   ducks.material=material
+  poseShadow(ducks)
  })
  const probe={}
  let takeoff=null,last=0,reach
@@ -83,6 +84,7 @@ export function troutRuns(group,ctx,anchor,shore){
    geometry.translate(0,-size.y*.5,0)
    mesh.geometry=geometry
    mesh.material=material
+   poseShadow(mesh)
    mesh.userData.clock=clock
   })
   return mesh

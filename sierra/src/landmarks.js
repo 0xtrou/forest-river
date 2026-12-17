@@ -1,4 +1,4 @@
-import {creature,loadSculpture} from './tripo.js'
+import {poseShadow,creature,loadSculpture} from './tripo.js'
 import * as T from 'three'
 import {level} from './world.js'
 
@@ -23,6 +23,7 @@ function animal(ctx,label,name,length,yaw,deform){
  const model={group}
  creature(ctx,name,length,yaw,deform,(geometry,material,clock,size)=>{
   const body=new T.Mesh(geometry,material)
+  poseShadow(body)
   body.castShadow=body.receiveShadow=true
   group.add(body)
   Object.assign(model,{body,clock,size})
